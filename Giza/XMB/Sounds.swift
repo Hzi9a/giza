@@ -25,9 +25,6 @@ final class Sounds {
         buffers["error"] = makeCue(0.170, from: 150, to: 120, amp: 0.16, noise: 0.05)
 
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.ambient, options: [.mixWithOthers])
-            try session.setActive(true)
             try engine.start()
         } catch {
             // Sound is cosmetic; if the engine will not start the UI still works.

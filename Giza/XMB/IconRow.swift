@@ -1,13 +1,15 @@
 import SwiftUI
 
+/// The PS3 icon row: small line glyphs, the selected one bright with its label
+/// underneath. No chips, no circles.
 struct IconRow: View {
     let columns: [XMBColumn]
     let selected: Int
-    let hue: Double
+    let layout: XMBLayout
     let onSelect: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: Metrics.iconRowSpacing) {
+        HStack(spacing: layout.iconSpacing) {
             ForEach(Array(columns.enumerated()), id: \.element.id) { pair in
                 item(column: pair.element, index: pair.offset)
             }
@@ -16,21 +18,23 @@ struct IconRow: View {
 
     private func item(column: XMBColumn, index: Int) -> some View {
         let isSelected = index == selected
-        return Button {
-            onSelect(index)
-        } label: {
+        return VStack(spacing: 4) {
             Image(systemName: column.id.symbol)
-                .font(.system(size: isSelected ? 27 : 22, weight: .light))
-                .foregroundColor(.white.opacity(isSelected ? 1 : 0.5))
-                .frame(width: isSelected ? Metrics.iconSelected : Metrics.icon,
-                       height: isSelected ? Metrics.iconSelected : Metrics.icon)
-                .background(Circle().fill(Color.white.opacity(isSelected ? 0.10 : 0.04)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(isSelected ? 0.25 : 0.06), lineWidth: 1))
-                .shadow(color: Color(hue: hue, saturation: 0.6, brightness: 1)
-                            .opacity(isSelected ? 0.5 : 0),
-                        radius: 20)
+                .font(.system(size: layout.iconSize, weight: .regular))
+                .foregroundColor(.white.opacity(isSelected ? 0.98 : 0.44))
+                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                .frame(width: layout.iconSize, height: layout.iconSize)
+
+            Text(column.id.title)
+                .font(.system(size: 9, weight: .medium))
+                .tracking(0.8)
+                .foregroundColor(.white.opacity(isSelected ? 0.85 : 0))
+                .lineLimit(1)
+                .fixedSize()
         }
-        .buttonStyle(.plain)
-        .animation(.easeOut(duration: 0.22), value: selected)
+        .frame(width: layout.iconSize + 8)
+        .contentShape(Rectangle())
+        .onTapGesture { onSelect(index) }
+        .animation(.easeOut(duration: 0.18), value: selected)
     }
 }

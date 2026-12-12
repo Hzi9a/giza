@@ -1,19 +1,37 @@
 import Foundation
 import SwiftUI
 
-enum Metrics {
-    static let iconRowY: CGFloat = 0.38
-    static let icon: CGFloat = 52
-    static let iconSelected: CGFloat = 64
-    static let iconRowSpacing: CGFloat = 18
-    static let rowHeight: CGFloat = 46
-    static let margin: CGFloat = 20
-    static let maxVisibleRows = 6
+struct XMBLayout {
+    let size: CGSize
+
+    var isLandscape: Bool { size.width > size.height }
+
+    var iconSize: CGFloat { isLandscape ? 32 : 30 }
+    var iconSpacing: CGFloat { isLandscape ? 34 : 28 }
+    var iconRowY: CGFloat { size.height * (isLandscape ? 0.30 : 0.36) }
+    var listTop: CGFloat { iconRowY + (isLandscape ? 44 : 40) }
+    var rowHeight: CGFloat { isLandscape ? 42 : 46 }
+    var tile: CGFloat { 30 }
+    var margin: CGFloat { isLandscape ? 30 : 20 }
+
+    var iconRowWidth: CGFloat {
+        let count = CGFloat(ColumnID.allCases.count)
+        return count * iconSize + (count - 1) * iconSpacing
+    }
+
+    func iconCenterX(_ index: Int) -> CGFloat {
+        let first = (size.width - iconRowWidth) / 2 + iconSize / 2
+        return first + CGFloat(index) * (iconSize + iconSpacing)
+    }
+
+    /// The vertical column sits under the selected icon, clamped so labels never
+    /// run off the right edge on a phone-width screen.
+    func listAnchor(_ index: Int) -> CGFloat {
+        min(iconCenterX(index), size.width * (isLandscape ? 0.42 : 0.34))
+    }
 }
 
 enum Palette {
-    static let bgTop = Color(red: 0.02, green: 0.05, blue: 0.11)
-    static let bgBottom = Color(red: 0.01, green: 0.01, blue: 0.03)
     static let ink = Color.white
     static let dim = Color.white.opacity(0.55)
     static let accentHue: Double = 0.58

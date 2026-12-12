@@ -2,94 +2,205 @@ import SwiftUI
 
 struct CrossMediaBar: View {
     enum Route: Equatable {
-        case songs
-        case nowPlaying(XMBItem)
-        case placeholder(String)
+        case search
+        case liked(String)
+        case nowPlaying
+        case queue
+        case placeholder(String, String?)
     }
+
+    @StateObject private var search = SearchModel()
+    @ObservedObject private var player = PlayerEngine.shared
+    @ObservedObject private var library = Library.shared
 
     @State private var column = 0
     @State private var row = 0
     @State private var listOpen = true
     @State private var routes: [Route] = []
     @State private var optionItem: XMBItem?
-
-    private var columns: [XMBColumn] { Demo.columns }
-    private var current: XMBColumn { columns[min(column, columns.count - 1)] }
+    @State private var soundsOn = Sounds.shared.enabled
 
     var body: some View {
-        ZStack {
-            WaveView(paused: !routes.isEmpty)
-
-            ClockView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.top, 16)
-                .padding(.trailing, 22)
-                .allowsHitTesting(false)
-
-            cross
-
-            if let route = routes.last {
-                page(for: route)
-                    .zIndex(2)
-                    .transition(.asymmetric(insertion: .move(edge: .trailing),
-                                            removal: .move(edge: .trailing)))
-                    .gesture(dismissGesture)
-            }
-
-            if let item = optionItem {
-                OptionsPullout(item: item) { optionItem = nil }
-                    .zIndex(3)
-                    .transition(.opacity)
-            }
-        }
-        .background(Palette.bgBottom)
-        .animation(.easeOut(duration: 0.28), value: routes)
-        .animation(.easeOut(duration: 0.18), value: optionItem)
-    }
-
-    private var cross: some View {
         GeometryReader { geo in
-            let width = geo.size.width
-            let height = geo.size.height
-            let iconY = height * Metrics.iconRowY
-            let visibleRows = min(current.items.count, Metrics.maxVisibleRows)
-            let listHeight = CGFloat(visibleRows) * Metrics.rowHeight
-            let listTop = iconY + 42
+            let layout = XMBLayout(size: geo.size)
 
             ZStack {
-                IconRow(columns: columns, selected: column, hue: Palette.accentHue) { index in
-                    select(column: index)
-                }
-                .position(x: width / 2, y: iconY)
+                WaveView(paused: !routes.isEmpty)
 
-                if listOpen {
-                    ColumnList(
-                        items: current.items,
-                        selected: row,
-                        accentHue: Palette.accentHue,
-                        onSelect: { index in open(index: index) },
-                        onLongPress: { index in showOptions(index: index) }
-                    )
-                    .frame(width: width - 2 * Metrics.margin, height: listHeight, alignment: .top)
-                    .position(x: width / 2, y: listTop + listHeight / 2)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-
-                Text("swipe to move · hold for options")
-                    .font(.system(size: 9, weight: .light))
-                    .foregroundColor(.white.opacity(0.28))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, 22)
-                    .padding(.bottom, height * 0.04)
+                ClockView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 14)
+                    .padding(.trailing, 20)
                     .allowsHitTesting(false)
+
+                cross(layout)
+
+                if let route = routes.last {
+                    page(route, layout: layout)
+                        .zIndex(2)
+                        .transition(.asymmetric(insertion: .move(edge: .trailing),
+                                                removal: .move(edge: .trailing)))
+                        .gesture(dismissGesture)
+                }
+
+                if let item = optionItem {
+                    OptionsPullout(item: item, onDismiss: { optionItem = nil })
+                        .zIndex(3)
+                        .transition(.opacity)
+                }
             }
-            .frame(width: width, height: height)
-            .contentShape(Rectangle())
-            .gesture(navigationGesture)
+            .animation(.easeOut(duration: 0.26), value: routes)
+            .animation(.easeOut(duration: 0.16), value: optionItem)
         }
-        .animation(.easeOut(duration: 0.2), value: listOpen)
-        .animation(.easeOut(duration: 0.2), value: column)
+        .background(Color.black)
     }
+
+    // MARK: - Columns
+
+    private var columns: [XMBColumn] {
+        var music: [XMBItem] = []
+        if let track = player.current {
+            music.append(
+                XMBItem(title: "Now playing",
+                        subtitle: track.title,
+                        symbol: "play.circle.fill",
+                        artwork: track.artworkURL(size: 150),
+                        action: .nowPlaying)
+            )
+        }
+        music.append(contentsOf: [
+            XMBItem(title: "Search", symbol: "magnifyingglass", action: .search),
+            XMBItem(title: "Songs", symbol: "music.note.list", action: .liked("Songs")),
+            XMBItem(title: "Radio", symbol: "dot.radiowaves.left.and.right", action: .radio),
+            XMBItem(title: "Albums", symbol: "square.stack", action: .placeholder("Albums", nil)),
+            XMBItem(title: "Artists", symbol: "music.mic", action: .placeholder("Artists", nil)),
+        ])
+
+        return [
+            XMBColumn(id: .music, items: music),
+            XMBColumn(id: .library, items: [
+                XMBItem(title: "Liked songs",
+                        subtitle: "\(library.favourites.count) tracks",
+                        symbol: "heart.fill",
+                        action: .liked("Liked songs")),
+                XMBItem(title: "Recently played", symbol: "clock",
+                        action: .placeholder("Recently played", nil)),
+                XMBItem(title: "Playlists", symbol: "music.note.list",
+                        action: .placeholder("Playlists", nil)),
+            ]),
+            XMBColumn(id: .downloads, items: [
+                XMBItem(title: "Nothing downloaded yet",
+                        subtitle: "Downloads arrive in M2",
+                        action: .placeholder("Downloads", "Offline downloads are a later milestone.")),
+            ]),
+            XMBColumn(id: .together, items: [
+                XMBItem(title: "Host a room", subtitle: "Needs the relay",
+                        symbol: "person.badge.plus",
+                        action: .placeholder("Host a room", "Listen Together needs the relay server.")),
+                XMBItem(title: "Join a room", subtitle: "Needs a room code",
+                        symbol: "arrow.right.to.line",
+                        action: .placeholder("Join a room", "Listen Together needs the relay server.")),
+            ]),
+            XMBColumn(id: .settings, items: [
+                XMBItem(title: "Appearance", symbol: "circle.lefthalf.filled",
+                        action: .placeholder("Appearance", "Themes and wave colour arrive in M3.")),
+                XMBItem(title: "Playback", symbol: "play.circle",
+                        action: .placeholder("Playback", "Equaliser and crossfade arrive in M3.")),
+                XMBItem(title: "Sounds",
+                        subtitle: soundsOn ? "On" : "Off",
+                        symbol: "speaker.wave.2",
+                        action: .toggleSound),
+                XMBItem(title: "About", symbol: "info.circle",
+                        action: .placeholder("About", "Giza 0.2 — XMB shell with real playback. Search, radio and queue come from YouTube Music; audio plays through AVFoundation.")),
+            ]),
+        ]
+    }
+
+    private var current: XMBColumn {
+        let all = columns
+        return all[min(column, all.count - 1)]
+    }
+
+    // MARK: - Cross
+
+    private func cross(_ layout: XMBLayout) -> some View {
+        let width = layout.size.width
+        let height = layout.size.height
+        let anchor = layout.listAnchor(column)
+        let left = anchor - layout.tile / 2
+        let right = width - layout.margin
+        let listWidth = max(140, right - left)
+        let rows = min(current.items.count, 6)
+        let listHeight = CGFloat(rows) * layout.rowHeight
+        let listTop = layout.listTop
+        let selectedRow = min(row, max(0, current.items.count - 1))
+
+        return ZStack {
+            IconRow(columns: columns, selected: column, layout: layout) { index in
+                select(column: index)
+            }
+            .position(x: width / 2, y: layout.iconRowY + 6)
+
+            if listOpen {
+                ColumnList(
+                    items: current.items,
+                    selected: selectedRow,
+                    layout: layout,
+                    onSelect: { index in open(index: index) },
+                    onLongPress: { index in showOptions(index: index) }
+                )
+                .frame(width: listWidth, height: listHeight, alignment: .topLeading)
+                .position(x: left + listWidth / 2, y: listTop + listHeight / 2)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            Text("swipe · hold for options")
+                .font(.system(size: 9, weight: .light))
+                .foregroundColor(.white.opacity(0.28))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, 18)
+                .padding(.bottom, layout.isLandscape ? 12 : 26)
+                .allowsHitTesting(false)
+        }
+        .frame(width: width, height: height)
+        .contentShape(Rectangle())
+        .gesture(navigationGesture)
+        .animation(.easeOut(duration: 0.18), value: listOpen)
+        .animation(.easeOut(duration: 0.18), value: column)
+    }
+
+    // MARK: - Pages
+
+    @ViewBuilder
+    private func page(_ route: Route, layout: XMBLayout) -> some View {
+        switch route {
+        case .search:
+            SearchPage(search: search, layout: layout, onBack: pop) { track in
+                player.play(track, queue: search.results)
+                Sounds.shared.play(.confirm)
+                routes.append(.nowPlaying)
+            }
+        case .liked(let title):
+            TrackListPage(title: title, tracks: library.favourites, layout: layout, onBack: pop) { track in
+                player.play(track, queue: library.favourites)
+                Sounds.shared.play(.confirm)
+                routes.append(.nowPlaying)
+            }
+        case .nowPlaying:
+            NowPlayingPage(layout: layout, onBack: pop) {
+                routes.append(.queue)
+            }
+        case .queue:
+            QueuePage(layout: layout, onBack: pop) { index in
+                player.jump(to: index)
+                Sounds.shared.play(.confirm)
+            }
+        case .placeholder(let title, let message):
+            PlaceholderPage(title: title, message: message, layout: layout, onBack: pop)
+        }
+    }
+
+    // MARK: - Gestures
 
     private var navigationGesture: some Gesture {
         DragGesture(minimumDistance: 18)
@@ -115,24 +226,7 @@ struct CrossMediaBar: View {
             }
     }
 
-    @ViewBuilder
-    private func page(for route: Route) -> some View {
-        switch route {
-        case .songs:
-            PageShell(title: "Songs", message: nil, items: Demo.songs, hue: 0.60, onBack: pop) { item in
-                Sounds.shared.play(.confirm)
-                routes.append(.nowPlaying(item))
-            }
-        case .nowPlaying(let track):
-            NowPlayingPage(track: track, onBack: pop)
-        case .placeholder(let title):
-            PageShell(title: title,
-                      message: "This screen arrives in a later milestone.",
-                      items: [],
-                      hue: 0.60,
-                      onBack: pop) { _ in }
-        }
-    }
+    // MARK: - Actions
 
     private func select(column index: Int) {
         guard index != column else {
@@ -176,20 +270,36 @@ struct CrossMediaBar: View {
     }
 
     private func open(index: Int) {
+        guard current.items.indices.contains(index) else { return }
         let item = current.items[index]
         row = index
         Sounds.shared.play(.confirm)
 
-        if item.kind == .song {
-            routes.append(.nowPlaying(item))
-        } else if item.destination == .songs {
-            routes.append(.songs)
-        } else {
-            routes.append(.placeholder(item.title))
+        switch item.action {
+        case .search:
+            routes.append(.search)
+        case .liked(let title):
+            routes.append(.liked(title))
+        case .nowPlaying:
+            routes.append(.nowPlaying)
+        case .radio:
+            if player.current == nil {
+                routes.append(.placeholder("Radio",
+                                           "Play a track first, then Radio builds a station from it."))
+            } else {
+                player.startRadio()
+                routes.append(.nowPlaying)
+            }
+        case .toggleSound:
+            Sounds.shared.enabled.toggle()
+            soundsOn = Sounds.shared.enabled
+        case .placeholder(let title, let message):
+            routes.append(.placeholder(title, message))
         }
     }
 
     private func showOptions(index: Int) {
+        guard current.items.indices.contains(index) else { return }
         row = index
         optionItem = current.items[index]
         Sounds.shared.play(.tick)

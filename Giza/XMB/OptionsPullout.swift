@@ -20,11 +20,22 @@ struct OptionsPullout: View {
                     .padding(.top, 24)
                     .padding(.bottom, 12)
 
-                option("Play now", "play.fill")
-                option("Play next", "text.line.first.and.arrowtriangle.forward")
-                option("Add to playlist", "text.badge.plus")
-                option("Download", "arrow.down.circle")
-                option("Info", "info.circle")
+                option("Play now", "play.fill", action: onDismiss)
+                option("Play next", "text.line.first.and.arrowtriangle.forward", action: onDismiss)
+                if let track = item.track {
+                    if MediaStore.shared.isDownloaded(track.id) {
+                        option("Remove download", "trash", action: {
+                            MediaStore.shared.remove(track)
+                            onDismiss()
+                        })
+                    } else {
+                        option("Download", "arrow.down.circle", action: {
+                            MediaStore.shared.download(track)
+                            onDismiss()
+                        })
+                    }
+                }
+                option("Info", "info.circle", action: onDismiss)
 
                 Spacer(minLength: 0)
             }
@@ -34,8 +45,8 @@ struct OptionsPullout: View {
         }
     }
 
-    private func option(_ title: String, _ symbol: String) -> some View {
-        Button(action: onDismiss) {
+    private func option(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .font(.system(size: 14, weight: .light))

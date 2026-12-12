@@ -5,8 +5,9 @@ struct BackButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                PSGlyph(kind: .circle, size: 10)
+            HStack(spacing: 7) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 11, weight: .semibold))
                 Text("Back")
                     .font(.system(size: 12, weight: .light))
             }

@@ -1,8 +1,7 @@
 import SwiftUI
 
 enum GlyphKind {
-    case play, pause, next, previous, queue, signal, heart
-    case triangle, circle, cross, square
+    case play, pause, next, previous, queue, signal, heart, download
 }
 
 struct GlyphShape: Shape {
@@ -65,6 +64,17 @@ struct GlyphShape: Shape {
                                     cornerSize: bar)
             }
 
+        case .download:
+            let corner = CGSize(width: w * 0.03, height: w * 0.03)
+            path.addRoundedRect(in: CGRect(x: w * 0.44, y: h * 0.08, width: w * 0.12, height: h * 0.46),
+                                cornerSize: corner)
+            path.move(to: CGPoint(x: w * 0.28, y: h * 0.48))
+            path.addLine(to: CGPoint(x: w * 0.72, y: h * 0.48))
+            path.addLine(to: CGPoint(x: w * 0.50, y: h * 0.74))
+            path.closeSubpath()
+            path.addRoundedRect(in: CGRect(x: w * 0.20, y: h * 0.82, width: w * 0.60, height: h * 0.09),
+                                cornerSize: corner)
+
         case .heart:
             path.move(to: CGPoint(x: w * 0.50, y: h * 0.90))
             path.addCurve(to: CGPoint(x: w * 0.02, y: h * 0.32),
@@ -80,33 +90,13 @@ struct GlyphShape: Shape {
                           control1: CGPoint(x: w * 0.98, y: h * 0.56),
                           control2: CGPoint(x: w * 0.86, y: h * 0.76))
             path.closeSubpath()
-
-        case .triangle:
-            path.move(to: CGPoint(x: w * 0.50, y: h * 0.14))
-            path.addLine(to: CGPoint(x: w * 0.92, y: h * 0.84))
-            path.addLine(to: CGPoint(x: w * 0.08, y: h * 0.84))
-            path.closeSubpath()
-
-        case .circle:
-            path.addEllipse(in: CGRect(x: w * 0.10, y: h * 0.10, width: w * 0.80, height: h * 0.80))
-
-        case .square:
-            let corner = CGSize(width: w * 0.08, height: w * 0.08)
-            path.addRoundedRect(in: CGRect(x: w * 0.12, y: h * 0.12, width: w * 0.76, height: h * 0.76),
-                                cornerSize: corner)
-
-        case .cross:
-            path.move(to: CGPoint(x: w * 0.22, y: h * 0.22))
-            path.addLine(to: CGPoint(x: w * 0.78, y: h * 0.78))
-            path.move(to: CGPoint(x: w * 0.78, y: h * 0.22))
-            path.addLine(to: CGPoint(x: w * 0.22, y: h * 0.78))
         }
 
         return path
     }
 }
 
-/// A PS3-ish control glyph: solid white with a soft shadow, slightly bevelled.
+/// Solid white control glyph with a soft shadow.
 struct ControlGlyph: View {
     let kind: GlyphKind
     var size: CGFloat = 16
@@ -126,31 +116,5 @@ struct ControlGlyph: View {
             )
             .shadow(color: .black.opacity(0.45), radius: 1.5, y: 1)
             .frame(width: size, height: size)
-    }
-}
-
-/// PlayStation face-button outline, used for the button hints along the bottom.
-struct PSGlyph: View {
-    let kind: GlyphKind
-    var size: CGFloat = 10
-
-    var body: some View {
-        GlyphShape(kind: kind)
-            .stroke(Color.white.opacity(0.5), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
-            .frame(width: size, height: size)
-    }
-}
-
-struct PSHint: View {
-    let glyph: GlyphKind
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            PSGlyph(kind: glyph, size: 10)
-            Text(label)
-                .font(.system(size: 9, weight: .light))
-                .foregroundColor(.white.opacity(0.42))
-        }
     }
 }

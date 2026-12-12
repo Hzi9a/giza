@@ -5,13 +5,16 @@ struct CrossMediaBar: View {
         case search
         case liked(String)
         case nowPlaying
-        case queue
+        case account
+        case accountLiked
         case placeholder(String, String?)
     }
 
     @StateObject private var search = SearchModel()
     @ObservedObject private var player = PlayerEngine.shared
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var media = MediaStore.shared
+    @ObservedObject private var account = AccountManager.shared
 
     @State private var column = 0
     @State private var row = 0
@@ -65,6 +68,7 @@ struct CrossMediaBar: View {
                         subtitle: track.title,
                         symbol: "play.circle.fill",
                         artwork: track.artworkURL(size: 150),
+                        track: track,
                         action: .nowPlaying)
             )
         }
@@ -76,23 +80,41 @@ struct CrossMediaBar: View {
             XMBItem(title: "Artists", symbol: "music.mic", action: .placeholder("Artists", nil)),
         ])
 
+        var libraryItems = [
+            XMBItem(title: "Liked songs",
+                    subtitle: "\(library.favourites.count) tracks",
+                    symbol: "heart.fill",
+                    action: .liked("Liked songs")),
+        ]
+        if account.signedIn {
+            libraryItems.append(
+                XMBItem(title: "Liked on YouTube", symbol: "person.crop.circle", action: .accountLiked)
+            )
+        }
+        libraryItems.append(
+            XMBItem(title: "Playlists", symbol: "music.note.list",
+                    action: .placeholder("Playlists", nil))
+        )
+
+        var downloadItems: [XMBItem] = media.downloads.map { track in
+            XMBItem(title: track.title,
+                    subtitle: track.artist,
+                    artwork: track.artworkURL(size: 150),
+                    track: track,
+                    action: .track(track))
+        }
+        if downloadItems.isEmpty {
+            downloadItems = [
+                XMBItem(title: "Nothing downloaded yet",
+                        subtitle: "Use the download button in the player",
+                        action: .placeholder("Downloads", "Tap the download button in the player to keep a track offline.")),
+            ]
+        }
+
         return [
             XMBColumn(id: .music, items: music),
-            XMBColumn(id: .library, items: [
-                XMBItem(title: "Liked songs",
-                        subtitle: "\(library.favourites.count) tracks",
-                        symbol: "heart.fill",
-                        action: .liked("Liked songs")),
-                XMBItem(title: "Recently played", symbol: "clock",
-                        action: .placeholder("Recently played", nil)),
-                XMBItem(title: "Playlists", symbol: "music.note.list",
-                        action: .placeholder("Playlists", nil)),
-            ]),
-            XMBColumn(id: .downloads, items: [
-                XMBItem(title: "Nothing downloaded yet",
-                        subtitle: "Downloads arrive in M2",
-                        action: .placeholder("Downloads", "Offline downloads are a later milestone.")),
-            ]),
+            XMBColumn(id: .library, items: libraryItems),
+            XMBColumn(id: .downloads, items: downloadItems),
             XMBColumn(id: .together, items: [
                 XMBItem(title: "Host a room", subtitle: "Needs the relay",
                         symbol: "person.badge.plus",
@@ -102,6 +124,10 @@ struct CrossMediaBar: View {
                         action: .placeholder("Join a room", "Listen Together needs the relay server.")),
             ]),
             XMBColumn(id: .settings, items: [
+                XMBItem(title: "Account",
+                        subtitle: account.signedIn ? "Signed in" : "Not signed in",
+                        symbol: "person.crop.circle",
+                        action: .account),
                 XMBItem(title: "Appearance", symbol: "circle.lefthalf.filled",
                         action: .placeholder("Appearance", "Themes and wave colour arrive in M3.")),
                 XMBItem(title: "Playback", symbol: "play.circle",
@@ -111,7 +137,7 @@ struct CrossMediaBar: View {
                         symbol: "speaker.wave.2",
                         action: .toggleSound),
                 XMBItem(title: "About", symbol: "info.circle",
-                        action: .placeholder("About", "Giza 0.2 — XMB shell with real playback. Search, radio and queue come from YouTube Music; audio plays through AVFoundation.")),
+                        action: .placeholder("About", "Giza 0.4 — XMB music client. Playback is cached locally; downloads are permanent. Search and radio use YouTube Music, audio uses the iOS identity.")),
             ]),
         ]
     }
@@ -155,15 +181,13 @@ struct CrossMediaBar: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            HStack(spacing: 14) {
-                PSHint(glyph: .triangle, label: "Options")
-                PSHint(glyph: .circle, label: "Back")
-                PSHint(glyph: .cross, label: "Select")
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .padding(.trailing, 18)
-            .padding(.bottom, layout.isLandscape ? 12 : 26)
-            .allowsHitTesting(false)
+            Text("swipe to move · hold for options")
+                .font(.system(size: 9, weight: .light))
+                .foregroundColor(.white.opacity(0.26))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, 18)
+                .padding(.bottom, layout.isLandscape ? 12 : 26)
+                .allowsHitTesting(false)
         }
         .frame(width: width, height: height)
         .contentShape(Rectangle())
@@ -190,14 +214,13 @@ struct CrossMediaBar: View {
                 routes.append(.nowPlaying)
             }
         case .nowPlaying:
-            NowPlayingPage(layout: layout, onBack: pop) {
-                routes.append(.queue)
+            NowPlayingPage(layout: layout, onBack: pop)
+        case .account:
+            AccountPage(layout: layout, onBack: pop) {
+                routes.append(.accountLiked)
             }
-        case .queue:
-            QueuePage(layout: layout, onBack: pop) { index in
-                player.jump(to: index)
-                Sounds.shared.play(.confirm)
-            }
+        case .accountLiked:
+            AccountLikedPage(layout: layout, onBack: pop)
         case .placeholder(let title, let message):
             PlaceholderPage(title: title, message: message, layout: layout, onBack: pop)
         }
@@ -296,6 +319,13 @@ struct CrossMediaBar: View {
         case .toggleSound:
             Sounds.shared.enabled.toggle()
             soundsOn = Sounds.shared.enabled
+        case .track(let track):
+            player.play(track, queue: media.downloads)
+            routes.append(.nowPlaying)
+        case .account:
+            routes.append(.account)
+        case .accountLiked:
+            routes.append(.accountLiked)
         case .placeholder(let title, let message):
             routes.append(.placeholder(title, message))
         }

@@ -201,12 +201,12 @@ final class PlayerEngine: NSObject, ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let url = try await InnerTube.shared.streamURL(for: track.id)
+                let url = try await MediaStore.shared.file(for: track, permanent: false)
                 DispatchQueue.main.async { self.start(url: url) }
             } catch {
                 DispatchQueue.main.async {
                     self.loading = false
-                    self.message = "Could not play “\(track.title)”"
+                    self.message = "Could not play: \(error.localizedDescription)"
                 }
             }
         }
@@ -219,6 +219,14 @@ final class PlayerEngine: NSObject, ObservableObject {
         isPlaying = true
         loading = false
         updateNowPlaying()
+        prefetchNext()
+    }
+
+    private func prefetchNext() {
+        let next = index + 1
+        guard queue.indices.contains(next) else { return }
+        let track = queue[next]
+        Task { _ = try? await MediaStore.shared.file(for: track, permanent: false) }
     }
 
     // MARK: - Now Playing

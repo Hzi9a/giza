@@ -3,10 +3,12 @@ import SwiftUI
 struct NowPlayingPage: View {
     let layout: XMBLayout
     let onBack: () -> Void
-    let onQueue: () -> Void
 
     @ObservedObject private var player = PlayerEngine.shared
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var media = MediaStore.shared
+
+    @State private var showQueue = false
 
     private var hue: Double { player.coverHue ?? 0.62 }
 
@@ -27,58 +29,67 @@ struct NowPlayingPage: View {
             } else {
                 empty
             }
+
+            if showQueue {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture { showQueue = false }
+
+                VStack(spacing: 0) {
+                    Spacer()
+                    QueueSheet(layout: layout) { showQueue = false }
+                }
+                .transition(.move(edge: .bottom))
+            }
         }
+        .animation(.easeOut(duration: 0.24), value: showQueue)
         .contentShape(Rectangle())
     }
 
     // MARK: - Portrait
 
     private func portrait(_ track: Track) -> some View {
-        let side = min(layout.size.width * 0.62, 250)
+        let side = min(layout.size.width * 0.60, 240)
         return VStack(spacing: 0) {
             HStack {
                 BackButton(action: onBack)
                 Spacer()
             }
 
-            Spacer(minLength: 10)
+            Spacer(minLength: 8)
 
             Artwork(url: track.artworkURL(size: 700), size: side, radius: side * 0.09, glowHue: hue)
 
-            Spacer(minLength: 16)
+            Spacer(minLength: 14)
 
             titleBlock(track, centred: true)
 
             progress
                 .padding(.top, 12)
 
-            transport(track)
-                .padding(.top, 2)
+            controls(track)
+                .padding(.top, 14)
 
             Spacer(minLength: 0)
-
-            hints
         }
     }
 
     // MARK: - Landscape
 
     private func landscape(_ track: Track) -> some View {
-        let side = min(layout.size.height - 44, 330)
-        return HStack(alignment: .center, spacing: 24) {
+        let side = min(layout.size.height - 44, 300)
+        return HStack(spacing: 26) {
             Artwork(url: track.artworkURL(size: 700), size: side, radius: side * 0.10, glowHue: hue)
 
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     BackButton(action: onBack)
                     Spacer()
                 }
                 titleBlock(track, centred: false)
                 progress
-                    .padding(.top, 2)
-                transport(track)
+                controls(track)
                 Spacer(minLength: 0)
-                hints
             }
         }
     }
@@ -99,48 +110,81 @@ struct NowPlayingPage: View {
         .frame(maxWidth: centred ? .infinity : nil)
     }
 
-    private func transport(_ track: Track) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            row(player.isPlaying ? .pause : .play, player.isPlaying ? "Pause" : "Play") {
-                player.toggle()
-                Sounds.shared.play(.confirm)
+    private func controls(_ track: Track) -> some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 22) {
+                circleButton(.previous, size: 46, glyph: 16) {
+                    player.previous()
+                    Sounds.shared.play(.tick)
+                }
+                circleButton(player.isPlaying ? .pause : .play, size: 70, glyph: 26) {
+                    player.toggle()
+                    Sounds.shared.play(.confirm)
+                }
+                circleButton(.next, size: 46, glyph: 16) {
+                    player.advance()
+                    Sounds.shared.play(.tick)
+                }
             }
-            row(.next, "Next") {
-                player.advance()
-                Sounds.shared.play(.tick)
+
+            HStack(spacing: 16) {
+                smallButton(.queue) { showQueue = true }
+                smallButton(.signal) { player.startRadio() }
+                smallButton(.download, active: !media.isDownloaded(track.id)) {
+                    if media.isDownloaded(track.id) {
+                        media.remove(track)
+                    } else {
+                        media.download(track)
+                    }
+                }
+                smallButton(.heart, active: library.isFavourite(track)) {
+                    library.toggle(track)
+                    Sounds.shared.play(.tick)
+                }
             }
-            row(.previous, "Previous") {
-                player.previous()
-                Sounds.shared.play(.tick)
-            }
-            row(.queue, "Queue (\(player.queue.count))") {
-                Sounds.shared.play(.confirm)
-                onQueue()
-            }
-            row(.signal, "Start radio") {
-                Sounds.shared.play(.confirm)
-                player.startRadio()
-            }
-            row(.heart, library.isFavourite(track) ? "In favourites" : "Add to favourites",
-                highlight: library.isFavourite(track)) {
-                library.toggle(track)
-                Sounds.shared.play(.tick)
+
+            if let value = media.progress[track.id] {
+                Text("Downloading \(Int(value * 100))%")
+                    .font(.system(size: 10))
+                    .foregroundColor(Palette.dim)
+            } else if media.isDownloaded(track.id) {
+                Text("Downloaded")
+                    .font(.system(size: 10))
+                    .foregroundColor(.white.opacity(0.42))
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
-    private func row(_ kind: GlyphKind, _ title: String, highlight: Bool = false, action: @escaping () -> Void) -> some View {
+    private func circleButton(_ kind: GlyphKind, size: CGFloat, glyph: CGFloat,
+                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                ControlGlyph(kind: kind, size: layout.isLandscape ? 13 : 14)
-                    .frame(width: 20)
-                Text(title)
-                    .font(.system(size: 14, weight: .light))
-                Spacer(minLength: 0)
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.07))
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8)
+                ControlGlyph(kind: kind, size: glyph)
             }
-            .foregroundColor(.white.opacity(highlight ? 1 : 0.85))
-            .frame(height: layout.isLandscape ? 31 : 34)
-            .contentShape(Rectangle())
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func smallButton(_ kind: GlyphKind, active: Bool = true,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.05))
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7)
+                ControlGlyph(kind: kind, size: 15)
+                    .opacity(active ? 1 : 0.45)
+            }
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
     }
@@ -176,14 +220,6 @@ struct NowPlayingPage: View {
             }
             .font(.system(size: 10))
             .foregroundColor(Palette.dim)
-        }
-    }
-
-    private var hints: some View {
-        HStack(spacing: 14) {
-            Spacer(minLength: 0)
-            PSHint(glyph: .circle, label: "Back")
-            PSHint(glyph: .cross, label: "Play")
         }
     }
 

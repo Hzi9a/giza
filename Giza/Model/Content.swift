@@ -7,6 +7,9 @@ struct XMBItem: Identifiable, Equatable {
         case radio
         case nowPlaying
         case toggleSound
+        case track(Track)
+        case account
+        case accountLiked
         case placeholder(String, String?)
     }
 
@@ -15,6 +18,7 @@ struct XMBItem: Identifiable, Equatable {
     var subtitle: String? = nil
     var symbol: String? = nil
     var artwork: URL? = nil
+    var track: Track? = nil
     var action: Action = .placeholder("", nil)
 }
 

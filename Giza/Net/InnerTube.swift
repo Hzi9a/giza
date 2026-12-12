@@ -1,20 +1,24 @@
 import Foundation
 
 enum InnerTubeError: LocalizedError {
-    case badResponse
-    case noStream
+    case badResponse(Int)
+    case noStream(String)
 
     var errorDescription: String? {
         switch self {
-        case .badResponse: return "YouTube did not answer"
-        case .noStream: return "No audio stream for this track"
+        case .badResponse(let code): return "YouTube answered \(code)"
+        case .noStream(let reason): return reason.isEmpty ? "No audio stream" : reason
         }
     }
 }
 
-/// The smallest InnerTube client that works: search and radio with the YouTube
-/// Music web identity, audio with the iOS identity (which still hands out plain
-/// AAC URLs with no PO token and no signature cipher).
+struct StreamSource {
+    let url: URL
+    let contentLength: Int?
+}
+
+/// InnerTube client: YouTube Music search/radio with the web identity, audio with
+/// the iOS identity. Signed-in requests carry the SAPISIDHASH header and cookies.
 final class InnerTube {
     static let shared = InnerTube()
 
@@ -45,41 +49,58 @@ final class InnerTube {
 
     private init() {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 30
+        config.timeoutIntervalForRequest = 25
+        config.timeoutIntervalForResource = 60
         session = URLSession(configuration: config)
     }
 
+    // MARK: - Endpoints
+
     func search(_ query: String) async throws -> [Track] {
         let json = try await post("search", body: [
-            "context": ["client": remixClient],
+            "context": context,
             "query": query,
-        ])
+        ], authorized: true)
         return tracksFromSearch(json)
     }
 
     /// The RDAMVM playlist is YouTube Music's own radio for a video.
     func radio(for videoID: String) async throws -> [Track] {
         let json = try await post("next", body: [
-            "context": ["client": remixClient],
+            "context": context,
             "videoId": videoID,
             "playlistId": "RDAMVM" + videoID,
-        ])
+        ], authorized: true)
         return tracksFromPlaylist(json)
     }
 
-    func streamURL(for videoID: String) async throws -> URL {
+    func likedMusic() async throws -> [Track] {
+        let json = try await post("browse", body: [
+            "context": context,
+            "browseId": "VLLM",
+        ], authorized: true)
+        return tracksFromSearch(json)
+    }
+
+    func stream(for videoID: String) async throws -> StreamSource {
         let json = try await post("player", body: [
             "context": ["client": iosClient],
             "videoId": videoID,
         ], userAgent: iosUA)
 
-        guard let root = json as? [String: Any],
-              let status = (root["playabilityStatus"] as? [String: Any])?["status"] as? String,
-              status == "OK",
-              let streaming = root["streamingData"] as? [String: Any],
+        guard let root = json as? [String: Any] else {
+            throw InnerTubeError.noStream("Bad player response")
+        }
+
+        if let status = root["playabilityStatus"] as? [String: Any],
+           let state = status["status"] as? String, state != "OK" {
+            let reason = status["reason"] as? String ?? state
+            throw InnerTubeError.noStream(reason)
+        }
+
+        guard let streaming = root["streamingData"] as? [String: Any],
               let formats = streaming["adaptiveFormats"] as? [[String: Any]] else {
-            throw InnerTubeError.noStream
+            throw InnerTubeError.noStream("No formats")
         }
 
         let audio = formats.filter {
@@ -88,27 +109,64 @@ final class InnerTube {
         guard let best = audio.max(by: { ($0["bitrate"] as? Int ?? 0) < ($1["bitrate"] as? Int ?? 0) }),
               let raw = best["url"] as? String,
               let url = URL(string: raw) else {
-            throw InnerTubeError.noStream
+            throw InnerTubeError.noStream("No AAC audio")
         }
-        return url
+
+        var length: Int?
+        if let number = best["contentLength"] as? Int {
+            length = number
+        } else if let text = best["contentLength"] as? String {
+            length = Int(text)
+        }
+
+        return StreamSource(url: url, contentLength: length)
     }
 
-    private func post(_ endpoint: String, body: [String: Any], userAgent: String? = nil) async throws -> Any {
-        guard let url = URL(string: "https://www.youtube.com/youtubei/v1/\(endpoint)?key=\(key)&prettyPrint=false") else {
-            throw InnerTubeError.badResponse
+    // MARK: - Transport
+
+    private var context: [String: Any] {
+        var client = remixClient
+        if let visitor = AccountManager.shared.visitorData {
+            client["visitorData"] = visitor
         }
+        return ["client": client]
+    }
+
+    private func post(_ endpoint: String,
+                      body: [String: Any],
+                      userAgent: String? = nil,
+                      authorized: Bool = false) async throws -> Any {
+        guard let url = URL(string: "https://www.youtube.com/youtubei/v1/\(endpoint)?key=\(key)&prettyPrint=false") else {
+            throw InnerTubeError.badResponse(0)
+        }
+
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent ?? browserUA, forHTTPHeaderField: "User-Agent")
         request.setValue("en", forHTTPHeaderField: "Accept-Language")
+
+        if authorized, let account = AccountManager.shared.authHeaders {
+            for (name, value) in account {
+                request.setValue(value, forHTTPHeaderField: name)
+            }
+        }
+
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw InnerTubeError.badResponse
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            throw InnerTubeError.badResponse(status)
         }
-        return try JSONSerialization.jsonObject(with: data)
+
+        let json = try JSONSerialization.jsonObject(with: data)
+        if let root = json as? [String: Any],
+           let context = root["responseContext"] as? [String: Any],
+           let visitor = context["visitorData"] as? String {
+            AccountManager.shared.recordVisitor(visitor)
+        }
+        return json
     }
 
     // MARK: - Parsing

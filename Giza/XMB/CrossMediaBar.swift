@@ -25,7 +25,7 @@ struct CrossMediaBar: View {
             let layout = XMBLayout(size: geo.size)
 
             ZStack {
-                WaveView(paused: !routes.isEmpty)
+                WaveView(tint: player.coverHue ?? Palette.accentHue, paused: !routes.isEmpty)
 
                 ClockView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -136,7 +136,8 @@ struct CrossMediaBar: View {
         let selectedRow = min(row, max(0, current.items.count - 1))
 
         return ZStack {
-            IconRow(columns: columns, selected: column, layout: layout) { index in
+            IconRow(columns: columns, selected: column, layout: layout,
+                    hue: player.coverHue ?? Palette.accentHue) { index in
                 select(column: index)
             }
             .position(x: width / 2, y: layout.iconRowY + 6)
@@ -154,13 +155,15 @@ struct CrossMediaBar: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            Text("swipe · hold for options")
-                .font(.system(size: 9, weight: .light))
-                .foregroundColor(.white.opacity(0.28))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 18)
-                .padding(.bottom, layout.isLandscape ? 12 : 26)
-                .allowsHitTesting(false)
+            HStack(spacing: 14) {
+                PSHint(glyph: .triangle, label: "Options")
+                PSHint(glyph: .circle, label: "Back")
+                PSHint(glyph: .cross, label: "Select")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, 18)
+            .padding(.bottom, layout.isLandscape ? 12 : 26)
+            .allowsHitTesting(false)
         }
         .frame(width: width, height: height)
         .contentShape(Rectangle())

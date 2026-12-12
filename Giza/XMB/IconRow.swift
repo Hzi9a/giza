@@ -6,6 +6,7 @@ struct IconRow: View {
     let columns: [XMBColumn]
     let selected: Int
     let layout: XMBLayout
+    let hue: Double
     let onSelect: (Int) -> Void
 
     var body: some View {
@@ -23,6 +24,9 @@ struct IconRow: View {
                 .font(.system(size: layout.iconSize, weight: .regular))
                 .foregroundColor(.white.opacity(isSelected ? 0.98 : 0.44))
                 .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                .shadow(color: Color(hue: hue, saturation: 0.6, brightness: 1)
+                            .opacity(isSelected ? 0.45 : 0),
+                        radius: 12)
                 .frame(width: layout.iconSize, height: layout.iconSize)
 
             Text(column.id.title)

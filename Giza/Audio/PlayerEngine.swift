@@ -14,6 +14,8 @@ final class PlayerEngine: NSObject, ObservableObject {
     @Published private(set) var index = 0
     @Published private(set) var loading = false
     @Published var message: String?
+    /// Hue of the playing cover, used to tint the wave and the player chrome.
+    @Published private(set) var coverHue: Double?
 
     private let player = AVPlayer()
     private var ticker: Any?
@@ -190,6 +192,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         isPlaying = false
         loading = true
         message = nil
+        coverHue = nil
         artworkImage = nil
         artworkTrackID = track.id
         updateNowPlaying()
@@ -265,9 +268,11 @@ final class PlayerEngine: NSObject, ObservableObject {
         Task { [weak self] in
             guard let result = try? await URLSession.shared.data(from: url),
                   let image = UIImage(data: result.0) else { return }
+            let hue = image.dominantHue()
             DispatchQueue.main.async {
                 guard let self, self.artworkTrackID == track.id else { return }
                 self.artworkImage = image
+                self.coverHue = hue
                 self.updateNowPlaying()
             }
         }

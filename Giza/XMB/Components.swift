@@ -5,9 +5,8 @@ struct BackButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .semibold))
+            HStack(spacing: 6) {
+                PSGlyph(kind: .circle, size: 10)
                 Text("Back")
                     .font(.system(size: 12, weight: .light))
             }
@@ -24,15 +23,7 @@ struct TrackRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: track.artworkURL(size: 120)) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    Color.white.opacity(0.07)
-                }
-            }
-            .frame(width: 34, height: 34)
-            .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+            Artwork(url: track.artworkURL(size: 120), size: 34, radius: 9)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
@@ -47,9 +38,8 @@ struct TrackRow: View {
             Spacer(minLength: 8)
 
             if isCurrent {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: 10))
-                    .foregroundColor(.white.opacity(0.85))
+                ControlGlyph(kind: .signal, size: 13)
+                    .opacity(0.9)
             }
 
             if let duration = track.durationText {

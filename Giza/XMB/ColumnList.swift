@@ -1,8 +1,5 @@
-import Foundation
 import SwiftUI
 
-/// The vertical arm of the cross. Rows are album tiles; the selected row grows
-/// and shows its label to the right, the way XMB expands the highlighted item.
 struct ColumnList: View {
     let items: [XMBItem]
     let selected: Int
@@ -62,26 +59,16 @@ struct ColumnList: View {
 
     @ViewBuilder
     private func tile(_ item: XMBItem, isSelected: Bool) -> some View {
-        let side = isSelected ? layout.tile + 4 : layout.tile
+        let side = isSelected ? layout.tile + 6 : layout.tile
 
         if let artwork = item.artwork {
-            AsyncImage(url: artwork) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    Color.white.opacity(0.07)
-                }
-            }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .stroke(.white.opacity(isSelected ? 0.55 : 0.16), lineWidth: 0.6)
-            )
-            .shadow(color: .white.opacity(isSelected ? 0.25 : 0), radius: 8)
+            Artwork(url: artwork,
+                    size: side,
+                    radius: max(4, side * 0.22),
+                    glowHue: isSelected ? 0.58 : nil)
         } else if let symbol = item.symbol {
             Image(systemName: symbol)
-                .font(.system(size: isSelected ? 21 : 15, weight: .regular))
+                .font(.system(size: isSelected ? 20 : 15, weight: .regular))
                 .foregroundColor(.white.opacity(isSelected ? 0.95 : 0.55))
                 .frame(width: side, height: side)
         } else {

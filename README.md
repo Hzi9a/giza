@@ -2,15 +2,24 @@
 
 A PS3/PSP XMB recreation that plays YouTube Music — a Limusic for jailbroken iPhone.
 
-M0.5 today: the cross, the wave, the sounds, demo data. Real playback lands in M1.
-See [PLAN.md](PLAN.md) for the full scope.
+M1 today: search, playback, radio, queue, favourites, lock-screen controls, and the cross
+in both portrait and landscape. See [PLAN.md](PLAN.md) for the rest.
 
 ## Install (iPhone 8 Plus, iOS 16, palera1n rootless)
 
-Grab the latest run's files from GitHub Actions (or the release):
+Grab the latest release:
 
 - `Giza-rootless.deb` — install with Sileo/Filza, then `uicache -a`
 - `Giza.ipa` — install with any unsigned loader (AppSync Unified, TrollStore where supported)
+
+## Use
+
+- Swipe left/right: category
+- Swipe up/down: items (past the end closes the list)
+- Tap: open
+- Hold: options pullout
+- Swipe right: back out of a page
+- Search streams from YouTube Music; audio plays with the screen locked.
 
 ## Build
 
@@ -23,14 +32,6 @@ open Giza.xcodeproj
 ```
 
 CI does the same on a `macos-15` runner and produces the IPA and both debs.
-
-## Controls
-
-- Swipe left/right: category
-- Swipe up/down: items (past the end closes the list)
-- Tap: open
-- Hold: options pullout
-- Swipe right: back out of a page
 
 ## License
 

@@ -8,9 +8,9 @@ struct XMBLayout {
 
     var iconSize: CGFloat { isLandscape ? 32 : 30 }
     var iconSpacing: CGFloat { isLandscape ? 34 : 28 }
-    var iconRowY: CGFloat { size.height * (isLandscape ? 0.30 : 0.36) }
-    var listTop: CGFloat { iconRowY + (isLandscape ? 44 : 40) }
-    var rowHeight: CGFloat { isLandscape ? 42 : 46 }
+    var iconRowY: CGFloat { size.height * (isLandscape ? 0.29 : 0.36) }
+    var listTop: CGFloat { iconRowY + (isLandscape ? 40 : 40) }
+    var rowHeight: CGFloat { isLandscape ? 40 : 46 }
     var tile: CGFloat { 30 }
     var margin: CGFloat { isLandscape ? 30 : 20 }
 

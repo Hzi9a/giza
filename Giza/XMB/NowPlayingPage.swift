@@ -35,6 +35,12 @@ struct NowPlayingPage: View {
 
                     progress
 
+                    if player.loading {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            .padding(.top, 2)
+                    }
+
                     if let message = player.message {
                         Text(message)
                             .font(.system(size: 11))

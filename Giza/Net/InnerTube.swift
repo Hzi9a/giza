@@ -133,8 +133,9 @@ final class InnerTube {
         findAll("playlistPanelVideoRenderer", in: json, into: &raw)
         return raw.compactMap { element in
             guard let dict = element as? [String: Any],
-                  let id = dict["videoId"] as? String,
-                  let title = runsText(dict["title"]), !title.isEmpty else { return nil }
+                  let id = dict["videoId"] as? String else { return nil }
+            let title = runsText(dict["title"])
+            guard !title.isEmpty else { return nil }
             let parsed = Self.parseMeta(runsText(dict["longBylineText"]))
             let duration = parsed.duration ?? Self.seconds(runsText(dict["lengthText"]))
             let thumbs = ((dict["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]) ?? []

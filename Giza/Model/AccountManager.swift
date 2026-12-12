@@ -91,6 +91,6 @@ final class WKWebsiteDataStoreStorage {
 
     func clear() {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
+        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) {}
     }
 }

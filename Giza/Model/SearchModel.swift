@@ -3,11 +3,21 @@ import Foundation
 
 final class SearchModel: ObservableObject {
     @Published var query = ""
+    @Published private(set) var filter: SearchFilter = .songs
     @Published private(set) var results: [Track] = []
+    @Published private(set) var entries: [HomeTile] = []
     @Published private(set) var loading = false
     @Published private(set) var error: String?
 
     private var task: Task<Void, Never>?
+
+    func setFilter(_ newFilter: SearchFilter) {
+        guard newFilter != filter else { return }
+        filter = newFilter
+        results = []
+        entries = []
+        submit()
+    }
 
     /// Preview-as-you-type, debounced.
     func schedule() {
@@ -15,6 +25,7 @@ final class SearchModel: ObservableObject {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= 2 else {
             results = []
+            entries = []
             loading = false
             error = nil
             return
@@ -40,10 +51,14 @@ final class SearchModel: ObservableObject {
             self.loading = true
             self.error = nil
         }
+
+        let activeFilter = filter
         do {
-            let found = try await InnerTube.shared.search(text)
+            let found = try await InnerTube.shared.search(text, filter: activeFilter)
             DispatchQueue.main.async {
-                self.results = found
+                guard self.filter == activeFilter else { return }
+                self.results = found.tracks
+                self.entries = found.entries
                 self.loading = false
             }
         } catch {

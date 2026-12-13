@@ -97,12 +97,54 @@ final class InnerTube {
 
     // MARK: - Endpoints
 
-    func search(_ query: String) async throws -> [Track] {
-        let json = try await post("search", body: [
+    func search(_ query: String, filter: SearchFilter) async throws -> (tracks: [Track], entries: [HomeTile]) {
+        var body: [String: Any] = [
             "context": context,
             "query": query,
-        ], authorized: true)
-        return tracksFromSearch(json)
+        ]
+        if let params = filter.params {
+            body["params"] = params
+        }
+
+        let json = try await post("search", body: body, authorized: true)
+        if filter == .songs {
+            return (tracksFromSearch(json), [])
+        }
+        return ([], entriesFromSearch(json))
+    }
+
+    private func entriesFromSearch(_ json: Any) -> [HomeTile] {
+        var raw: [Any] = []
+        findAll("musicResponsiveListItemRenderer", in: json, into: &raw)
+
+        return raw.compactMap { element in
+            guard let dict = element as? [String: Any] else { return nil }
+
+            var browseId: String?
+            if let navigation = dict["navigationEndpoint"] as? [String: Any],
+               let browse = navigation["browseEndpoint"] as? [String: Any] {
+                browseId = browse["browseId"] as? String
+            }
+            if browseId == nil {
+                var endpoints: [Any] = []
+                findAll("browseEndpoint", in: dict, into: &endpoints)
+                for case let endpoint as [String: Any] in endpoints {
+                    if let id = endpoint["browseId"] as? String {
+                        browseId = id
+                        break
+                    }
+                }
+            }
+
+            guard let browseId, !browseId.isEmpty else { return nil }
+
+            let columns = (dict["flexColumns"] as? [[String: Any]])?.map(columnText) ?? []
+            guard let title = columns.first, !title.isEmpty else { return nil }
+            let subtitle = columns.count > 1 ? columns[1] : ""
+
+            return HomeTile(id: browseId, title: title, subtitle: subtitle,
+                            artwork: artURL(dict), browseId: browseId)
+        }
     }
 
     /// The RDAMVM playlist is YouTube Music's own radio for a video.

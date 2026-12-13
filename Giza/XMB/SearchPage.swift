@@ -4,15 +4,20 @@ struct SearchPage: View {
     @ObservedObject var search: SearchModel
     let layout: XMBLayout
     let onBack: () -> Void
-    let onOpen: (Track) -> Void
+    let onOpen: (Track, [Track]) -> Void
 
     @State private var showKeyboard = false
+    @State private var opening: String?
+
+    private var tileSize: CGFloat {
+        layout.isLandscape ? 116 : 138
+    }
 
     var body: some View {
         ZStack {
             WaveView(tint: 0.60)
 
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 BackButton(action: onBack)
 
                 Button {
@@ -56,6 +61,8 @@ struct SearchPage: View {
                 }
                 .buttonStyle(.plain)
 
+                filterChips
+
                 results
 
                 Spacer(minLength: 0)
@@ -79,30 +86,127 @@ struct SearchPage: View {
         .animation(.easeOut(duration: 0.18), value: showKeyboard)
     }
 
+    private var filterChips: some View {
+        HStack(spacing: 8) {
+            ForEach(SearchFilter.allCases) { filter in
+                Button {
+                    search.setFilter(filter)
+                    Sounds.shared.play(.tick)
+                } label: {
+                    Text(filter.title)
+                        .font(.system(size: 11, weight: search.filter == filter ? .regular : .light))
+                        .foregroundColor(.white.opacity(search.filter == filter ? 1 : 0.55))
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(.white.opacity(search.filter == filter ? 0.14 : 0.04))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .stroke(.white.opacity(search.filter == filter ? 0.35 : 0.10), lineWidth: 0.6)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     @ViewBuilder
     private var results: some View {
         if let error = search.error {
             Text(error)
                 .font(.system(size: 12))
                 .foregroundColor(Palette.dim)
-        } else if search.loading && search.results.isEmpty {
+        } else if search.loading && search.results.isEmpty && search.entries.isEmpty {
             ProgressView()
                 .progressViewStyle(CircularProgressViewStyle(tint: .white))
                 .padding(.top, 10)
-        } else if search.results.isEmpty {
-            Text(search.query.count < 2
-                 ? "Search YouTube Music. Results preview as you type."
-                 : "No results.")
-                .font(.system(size: 12))
-                .foregroundColor(Palette.dim)
-        } else {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(search.results.enumerated()), id: \.element.id) { pair in
-                        TrackRow(track: pair.element, rowHeight: layout.rowHeight)
-                            .onTapGesture { onOpen(pair.element) }
+        } else if search.filter == .songs {
+            if search.results.isEmpty {
+                hint
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(search.results.enumerated()), id: \.element.id) { pair in
+                            TrackRow(track: pair.element, rowHeight: layout.rowHeight)
+                                .onTapGesture { onOpen(pair.element, search.results) }
+                        }
                     }
                 }
+            }
+        } else {
+            if search.entries.isEmpty {
+                hint
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize), spacing: 12)],
+                              alignment: .leading,
+                              spacing: 12) {
+                        ForEach(search.entries) { entry in
+                            entryTile(entry)
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+            }
+        }
+    }
+
+    private var hint: some View {
+        Text(search.query.count < 2
+             ? "Search YouTube Music. Results preview as you type."
+             : "No results.")
+            .font(.system(size: 12))
+            .foregroundColor(Palette.dim)
+    }
+
+    private func entryTile(_ entry: HomeTile) -> some View {
+        Button {
+            open(entry)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    Artwork(url: entry.artwork, size: tileSize, radius: tileSize * 0.10)
+                    if opening == entry.id {
+                        Color.black.opacity(0.45)
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    }
+                }
+                .frame(width: tileSize, height: tileSize)
+
+                Text(entry.title)
+                    .font(.system(size: 12, weight: .regular))
+                    .lineLimit(1)
+                Text(entry.subtitle)
+                    .font(.system(size: 10))
+                    .foregroundColor(Palette.dim)
+                    .lineLimit(1)
+            }
+            .frame(width: tileSize, alignment: .leading)
+            .foregroundColor(.white.opacity(0.9))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func open(_ entry: HomeTile) {
+        guard opening == nil else { return }
+        opening = entry.id
+        Sounds.shared.play(.confirm)
+
+        Task {
+            do {
+                let tracks = try await InnerTube.shared.browseTracks(entry.browseId)
+                await MainActor.run {
+                    opening = nil
+                    if let first = tracks.first {
+                        onOpen(first, tracks)
+                    }
+                }
+            } catch {
+                await MainActor.run { opening = nil }
             }
         }
     }

@@ -20,6 +20,7 @@ struct XMBItem: Identifiable, Equatable {
         case tracks(String, [Track])
         case scrobbling
         case local
+        case home
         case placeholder(String, String?)
     }
 

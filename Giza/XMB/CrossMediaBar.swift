@@ -18,6 +18,7 @@ struct CrossMediaBar: View {
         case tracks(String, [Track])
         case scrobbling
         case local
+        case home
         case placeholder(String, String?)
     }
 
@@ -109,8 +110,8 @@ struct CrossMediaBar: View {
             )
         }
         music.append(contentsOf: [
+            XMBItem(title: "Home", symbol: "house", action: .home),
             XMBItem(title: "Search", symbol: "magnifyingglass", action: .search),
-            XMBItem(title: "Songs", symbol: "music.note.list", action: .liked("Songs")),
             XMBItem(title: "Radio", symbol: "dot.radiowaves.left.and.right", action: .radio),
             XMBItem(title: "Albums", symbol: "square.stack", action: .albums),
             XMBItem(title: "Artists", symbol: "music.mic", action: .artists),
@@ -332,6 +333,12 @@ struct CrossMediaBar: View {
                 Sounds.shared.play(.confirm)
                 routes.append(.nowPlaying)
             }
+        case .home:
+            HomePage(layout: layout, onBack: pop) { track, queue in
+                player.play(track, queue: queue)
+                Sounds.shared.play(.confirm)
+                routes.append(.nowPlaying)
+            }
         case .placeholder(let title, let message):
             PlaceholderPage(title: title, message: message, layout: layout, onBack: pop)
         }
@@ -457,6 +464,8 @@ struct CrossMediaBar: View {
             routes.append(.scrobbling)
         case .local:
             routes.append(.local)
+        case .home:
+            routes.append(.home)
         case .placeholder(let title, let message):
             routes.append(.placeholder(title, message))
         }

@@ -12,6 +12,24 @@ enum InnerTubeError: LocalizedError {
     }
 }
 
+
+// MARK: - Home
+
+struct HomeTile: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let artwork: URL?
+    let browseId: String
+}
+
+struct HomeShelf: Identifiable, Equatable {
+    let title: String
+    let tiles: [HomeTile]
+
+    var id: String { title }
+}
+
 struct StreamSource {
     let direct: URL?
     let hls: URL?
@@ -103,6 +121,70 @@ final class InnerTube {
             "browseId": "VLLM",
         ], authorized: true)
         return tracksFromSearch(json)
+    }
+
+    func home() async throws -> [HomeShelf] {
+        let json = try await post("browse", body: [
+            "context": context,
+            "browseId": "FEmusic_home",
+        ], authorized: true)
+        return shelves(from: json)
+    }
+
+    func browseTracks(_ browseId: String) async throws -> [Track] {
+        let json = try await post("browse", body: [
+            "context": context,
+            "browseId": browseId,
+        ], authorized: true)
+        return tracksFromSearch(json)
+    }
+
+    private func shelves(from json: Any) -> [HomeShelf] {
+        var raw: [Any] = []
+        findAll("musicCarouselShelfRenderer", in: json, into: &raw)
+
+        var result: [HomeShelf] = []
+        var seen = Set<String>()
+
+        for element in raw {
+            guard let dict = element as? [String: Any] else { continue }
+            let title = shelfTitle(dict)
+            var tileValues: [Any] = []
+            findAll("musicTwoRowItemRenderer", in: dict, into: &tileValues)
+            let tiles = tileValues.compactMap(homeTile)
+            guard !tiles.isEmpty, seen.insert(title).inserted else { continue }
+            result.append(HomeShelf(title: title, tiles: Array(tiles.prefix(12))))
+        }
+        return result
+    }
+
+    private func shelfTitle(_ shelf: [String: Any]) -> String {
+        guard let header = shelf["header"] as? [String: Any],
+              let basic = header["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any] else {
+            return "Browse"
+        }
+        let title = runsText(basic["title"])
+        return title.isEmpty ? "Browse" : title
+    }
+
+    private func homeTile(_ element: Any) -> HomeTile? {
+        guard let dict = element as? [String: Any],
+              let title = runsText(dict["title"]), !title.isEmpty,
+              let navigation = dict["navigationEndpoint"] as? [String: Any],
+              let browse = navigation["browseEndpoint"] as? [String: Any],
+              let browseId = browse["browseId"] as? String else { return nil }
+
+        let subtitle = runsText(dict["subtitle"])
+        var artwork: URL?
+        if let renderer = dict["thumbnailRenderer"] as? [String: Any],
+           let thumb = renderer["musicThumbnailRenderer"] as? [String: Any],
+           let inner = thumb["thumbnail"] as? [String: Any],
+           let list = inner["thumbnails"] as? [[String: Any]],
+           let raw = list.last?["url"] as? String {
+            artwork = URL(string: raw)
+        }
+
+        return HomeTile(id: browseId, title: title, subtitle: subtitle, artwork: artwork, browseId: browseId)
     }
 
     func stream(for videoID: String) async throws -> StreamSource {

@@ -21,7 +21,12 @@ struct OptionsPullout: View {
                     .padding(.bottom, 12)
 
                 option("Play now", "play.fill", action: onDismiss)
-                option("Play next", "text.line.first.and.arrowtriangle.forward", action: onDismiss)
+                option("Play next", "text.line.first.and.arrowtriangle.forward", action: {
+                    if let track = item.track {
+                        PlayerEngine.shared.playNext(track)
+                    }
+                    onDismiss()
+                })
                 if let track = item.track {
                     if MediaStore.shared.isDownloaded(track.id) {
                         option("Remove download", "trash", action: {

@@ -17,6 +17,12 @@ final class PlayerEngine: NSObject, ObservableObject {
     /// Hue of the playing cover, used to tint the wave and the player chrome.
     @Published private(set) var coverHue: Double?
     @Published private(set) var sleepRemaining: TimeInterval?
+    @Published private(set) var shuffleEnabled = false
+    @Published private(set) var repeatMode: RepeatMode = .off
+
+    enum RepeatMode: String {
+        case off, all, one
+    }
 
     private let player = AVPlayer()
     private var ticker: Any?
@@ -127,9 +133,19 @@ final class PlayerEngine: NSObject, ObservableObject {
 
     func advance() {
         guard !queue.isEmpty else { return }
+        if repeatMode == .one {
+            seek(to: 0)
+            resume()
+            return
+        }
         if index + 1 < queue.count {
             index += 1
             load(queue[index])
+            return
+        }
+        if repeatMode == .all {
+            index = 0
+            load(queue[0])
             return
         }
         guard !extending else { return }
@@ -180,6 +196,38 @@ final class PlayerEngine: NSObject, ObservableObject {
         let deadline = Date().addingTimeInterval(Double(minutes) * 60)
         sleepDeadline = deadline
         sleepRemaining = deadline.timeIntervalSinceNow
+    }
+
+    func toggleShuffle() {
+        shuffleEnabled.toggle()
+        guard shuffleEnabled, !queue.isEmpty, let current else { return }
+        let rest = queue.filter { $0.id != current.id }.shuffled()
+        queue = [current] + rest
+        index = 0
+    }
+
+    func cycleRepeat() {
+        switch repeatMode {
+        case .off: repeatMode = .all
+        case .all: repeatMode = .one
+        case .one: repeatMode = .off
+        }
+    }
+
+    func playNext(_ track: Track) {
+        guard !queue.isEmpty else {
+            play(track)
+            return
+        }
+        if let existing = queue.firstIndex(where: { $0.id == track.id }) {
+            let item = queue.remove(at: existing)
+            if existing <= index {
+                index = max(0, index - 1)
+            }
+            queue.insert(item, at: min(index + 1, queue.count))
+        } else {
+            queue.insert(track, at: min(index + 1, queue.count))
+        }
     }
 
     /// Replace the queue with YouTube Music's radio for the playing track.

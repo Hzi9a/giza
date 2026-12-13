@@ -19,9 +19,31 @@ struct QueueSheet: View {
                 Text("Queue")
                     .font(.system(size: 15, weight: .light))
                 Spacer()
+
+                Button {
+                    player.toggleShuffle()
+                    Sounds.shared.play(.tick)
+                } label: {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(player.shuffleEnabled ? .white : .white.opacity(0.35))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    player.cycleRepeat()
+                    Sounds.shared.play(.tick)
+                } label: {
+                    Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(player.repeatMode == .off ? .white.opacity(0.35) : .white)
+                }
+                .buttonStyle(.plain)
+
                 Text("\(player.queue.count) tracks")
                     .font(.system(size: 10))
                     .foregroundColor(Palette.dim)
+                    .padding(.leading, 6)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 6)

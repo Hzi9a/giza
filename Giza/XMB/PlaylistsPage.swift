@@ -6,6 +6,7 @@ struct PlaylistsPage: View {
     let onOpen: (UUID) -> Void
 
     @ObservedObject private var playlists = Playlists.shared
+    @State private var pendingDelete: Playlist?
 
     var body: some View {
         ZStack {

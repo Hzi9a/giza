@@ -169,10 +169,12 @@ final class InnerTube {
 
     private func homeTile(_ element: Any) -> HomeTile? {
         guard let dict = element as? [String: Any],
-              let title = runsText(dict["title"]), !title.isEmpty,
               let navigation = dict["navigationEndpoint"] as? [String: Any],
               let browse = navigation["browseEndpoint"] as? [String: Any],
               let browseId = browse["browseId"] as? String else { return nil }
+
+        let title = runsText(dict["title"])
+        guard !title.isEmpty else { return nil }
 
         let subtitle = runsText(dict["subtitle"])
         var artwork: URL?

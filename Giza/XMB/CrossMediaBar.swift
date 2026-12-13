@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 struct CrossMediaBar: View {
@@ -22,6 +23,11 @@ struct CrossMediaBar: View {
     @State private var routes: [Route] = []
     @State private var optionItem: XMBItem?
     @State private var soundsOn = Sounds.shared.enabled
+    @State private var idle = false
+    @State private var lastActivity = Date()
+
+    private let idleLimit: TimeInterval = 60
+    private static let idleTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { geo in
@@ -50,6 +56,22 @@ struct CrossMediaBar: View {
                     OptionsPullout(item: item, onDismiss: { optionItem = nil })
                         .zIndex(3)
                         .transition(.opacity)
+                }
+
+                // PS3 screen saver: the picture dims after a minute of no input.
+                Color.black
+                    .opacity(idle ? 0.74 : 0)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(idle)
+                    .onTapGesture { wake() }
+                    .animation(.easeInOut(duration: idle ? 2.0 : 0.35), value: idle)
+                    .zIndex(20)
+            }
+            .background(ActivityMonitor { wake() })
+            .onReceive(Self.idleTimer) { now in
+                guard !idle else { return }
+                if now.timeIntervalSince(lastActivity) > idleLimit {
+                    idle = true
                 }
             }
             .animation(.easeOut(duration: 0.26), value: routes)
@@ -342,5 +364,12 @@ struct CrossMediaBar: View {
         guard !routes.isEmpty else { return }
         Sounds.shared.play(.back)
         routes.removeLast()
+    }
+
+    private func wake() {
+        lastActivity = Date()
+        if idle {
+            idle = false
+        }
     }
 }

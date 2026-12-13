@@ -1,8 +1,9 @@
 import Foundation
 import SwiftUI
 
-/// The PS3 wave: a tinted field, a drifting horizon, flowing silk ribbons and
-/// sparkles. Tint eases to a new colour when the playing cover changes.
+/// The PS3 wave: a tinted field, a bright horizon, and three translucent silk
+/// sheets whose crests carry a travelling highlight. Tint eases to a new colour
+/// when the playing cover changes.
 struct WaveView: View {
     var tint: Double = Palette.accentHue
     var paused: Bool = false
@@ -53,14 +54,14 @@ struct WaveView: View {
     private func draw(into ctx: inout GraphicsContext, size: CGSize, time: TimeInterval, hue: Double) {
         let width = Double(size.width)
         let height = Double(size.height)
-        let horizon = height * 0.56 + height * 0.008 * sin(time * 0.55)
-        let breathe = 0.92 + 0.08 * sin(time * 0.23)
+        let horizon = height * 0.60 + height * 0.006 * sin(time * 0.42)
 
+        // Night field above the horizon.
         let field = Path(CGRect(origin: .zero, size: size))
         ctx.fill(field, with: .linearGradient(
             Gradient(colors: [
-                Color(hue: hue, saturation: 0.55, brightness: 0.28 * breathe),
-                Color(hue: hue, saturation: 0.62, brightness: 0.11 * breathe),
+                Color(hue: hue, saturation: 0.58, brightness: 0.30),
+                Color(hue: hue, saturation: 0.64, brightness: 0.12),
                 Color.black,
             ]),
             startPoint: .zero,
@@ -69,104 +70,119 @@ struct WaveView: View {
 
         ctx.blendMode = .plusLighter
 
-        let glow = Path(CGRect(x: 0, y: horizon - height * 0.10, width: width, height: height * 0.18))
+        // Soft glow hugging the horizon.
+        let glow = Path(CGRect(x: 0, y: horizon - height * 0.12, width: width, height: height * 0.20))
         ctx.fill(glow, with: .linearGradient(
             Gradient(colors: [
                 .clear,
-                Color(hue: hue, saturation: 0.38, brightness: 1).opacity(0.12),
+                Color(hue: hue, saturation: 0.40, brightness: 1).opacity(0.14),
                 .clear,
             ]),
-            startPoint: CGPoint(x: 0, y: horizon - height * 0.10),
+            startPoint: CGPoint(x: 0, y: horizon - height * 0.12),
             endPoint: CGPoint(x: 0, y: horizon + height * 0.08)
         ))
 
-        var line = Path()
-        let steps = 96
+        // Sheets, far to near.
+        sheet(&ctx, width: width, height: height, horizon: horizon, time: time, hue: hue,
+              offset: 0.0, amplitude: 0.030, thickness: 0.10, alpha: 0.050,
+              speed: 0.30, frequency: 0.80, rise: 0.00)
+        sheet(&ctx, width: width, height: height, horizon: horizon, time: time, hue: hue,
+              offset: 1.1, amplitude: 0.050, thickness: 0.16, alpha: 0.075,
+              speed: 0.22, frequency: 0.62, rise: 0.035)
+        sheet(&ctx, width: width, height: height, horizon: horizon, time: time, hue: hue,
+              offset: 2.3, amplitude: 0.075, thickness: 0.24, alpha: 0.065,
+              speed: 0.15, frequency: 0.46, rise: 0.085)
+
+        sparkles(&ctx, width: width, height: height, horizon: horizon, time: time)
+    }
+
+    /// One silk sheet: filled body, interior fold lines, and a bright crest whose
+    /// highlight slides along the wave.
+    private func sheet(_ ctx: inout GraphicsContext,
+                       width: Double, height: Double, horizon: Double,
+                       time: Double, hue: Double,
+                       offset: Double, amplitude: Double, thickness: Double,
+                       alpha: Double, speed: Double, frequency: Double, rise: Double) {
+        let steps = 110
+        let k = 2 * Double.pi * frequency / width
+        let top = horizon + height * rise
+
+        var upper: [CGPoint] = []
+        var lower: [CGPoint] = []
+        upper.reserveCapacity(steps + 1)
+        lower.reserveCapacity(steps + 1)
+
         for step in 0...steps {
             let x = width * Double(step) / Double(steps)
-            let arc = sin(Double.pi * x / width)
-            let y = horizon - height * 0.018 * arc
-                + height * 0.006 * sin(time * 0.7 + x / width * 6)
-            if step == 0 {
-                line.move(to: CGPoint(x: x, y: y))
-            } else {
-                line.addLine(to: CGPoint(x: x, y: y))
-            }
+            let wave = amplitude * height * sin(k * x + time * speed + offset)
+                + amplitude * height * 0.38 * sin(k * 2.35 * x - time * speed * 1.5 + offset * 1.6)
+            let y = top + wave
+            let depth = thickness * height * (1 + 0.28 * sin(k * 1.7 * x + time * speed * 1.1 + offset))
+            upper.append(CGPoint(x: x, y: y))
+            lower.append(CGPoint(x: x, y: y + depth))
         }
 
-        let fade = Gradient(colors: [
-            .white.opacity(0.0),
-            .white.opacity(0.60),
-            .white.opacity(0.60),
-            .white.opacity(0.0),
-        ])
-        let along = Gradient(stops: [
-            .init(color: .white.opacity(0.0), location: 0.0),
-            .init(color: .white.opacity(0.65), location: 0.45 + 0.05 * sin(time * 0.4)),
-            .init(color: .white.opacity(0.65), location: 0.55 + 0.05 * sin(time * 0.4)),
-            .init(color: .white.opacity(0.0), location: 1.0),
-        ])
-
-        ctx.stroke(line, with: .linearGradient(fade, startPoint: .zero, endPoint: CGPoint(x: width, y: 0)),
-                   lineWidth: 1.3)
-        ctx.opacity = 0.12
-        ctx.stroke(line, with: .linearGradient(fade, startPoint: .zero, endPoint: CGPoint(x: width, y: 0)),
-                   lineWidth: 8)
-        ctx.opacity = 1
+        var body = Path()
+        if let first = upper.first { body.move(to: first) }
+        for point in upper.dropFirst() { body.addLine(to: point) }
+        for point in lower.reversed() { body.addLine(to: point) }
+        body.closeSubpath()
 
         let colour = Color(hue: hue, saturation: 0.62, brightness: 1)
-        for band in 0..<4 {
-            let f = Double(band) / 3.0
-            let base = horizon + height * (0.045 + 0.115 * f)
-                + height * 0.012 * sin(time * 0.32 + f * 4)
-            let amp = height * (0.030 + 0.008 * f) * (1 + 0.25 * sin(time * 0.24 + f))
-            let thickness = height * (0.030 - 0.006 * f) * (1 + 0.25 * sin(time * 0.55 + f * 2))
-            let phase = time * (0.36 + 0.07 * f) + f * 2.4
-            let k = 2 * Double.pi / (width * (0.72 + 0.16 * f))
+        ctx.fill(body, with: .linearGradient(
+            Gradient(colors: [
+                colour.opacity(alpha),
+                colour.opacity(alpha * 0.35),
+                colour.opacity(alpha * 0.10),
+            ]),
+            startPoint: CGPoint(x: 0, y: top),
+            endPoint: CGPoint(x: 0, y: top + thickness * height)
+        ))
 
-            var top: [CGPoint] = []
-            var bottom: [CGPoint] = []
-            top.reserveCapacity(65)
-            bottom.reserveCapacity(65)
-
-            for step in 0...64 {
-                let x = width * Double(step) / 64
-                let y = base
-                    + amp * sin(k * x + phase)
-                    + amp * 0.45 * sin(k * 2.6 * x - phase * 1.2)
-                let under = y + thickness * (1 + 0.4 * sin(k * 1.7 * x + phase * 1.4))
-                top.append(CGPoint(x: x, y: y))
-                bottom.append(CGPoint(x: x, y: under))
+        // Interior folds.
+        for fold in 1...2 {
+            let fraction = Double(fold) / 3.0
+            var line = Path()
+            for (index, point) in upper.enumerated() {
+                let offsetY = (lower[index].y - point.y) * fraction
+                let folded = CGPoint(x: point.x, y: point.y + offsetY)
+                if index == 0 { line.move(to: folded) } else { line.addLine(to: folded) }
             }
-
-            var ribbon = Path()
-            if let first = top.first { ribbon.move(to: first) }
-            for point in top.dropFirst() { ribbon.addLine(to: point) }
-            for point in bottom.reversed() { ribbon.addLine(to: point) }
-            ribbon.closeSubpath()
-
-            ctx.fill(ribbon, with: .linearGradient(
-                Gradient(colors: [colour.opacity(0.065), colour.opacity(0.010)]),
-                startPoint: CGPoint(x: 0, y: base),
-                endPoint: CGPoint(x: 0, y: base + thickness * 2)
-            ))
-
-            // A thin crest that travels along the ribbon.
-            var crest = Path()
-            if let first = top.first { crest.move(to: first) }
-            for point in top.dropFirst() { crest.addLine(to: point) }
-            ctx.stroke(crest, with: .linearGradient(along, startPoint: .zero, endPoint: CGPoint(x: width, y: 0)),
-                       lineWidth: 0.9)
+            ctx.stroke(line, with: .color(colour.opacity(alpha * 0.55)), lineWidth: 0.7)
         }
 
-        for index in 0..<18 {
+        // Crest with a highlight that travels along it.
+        let shine = 0.5 + 0.38 * sin(time * 0.13 + offset)
+        let crestStops = Gradient(stops: [
+            .init(color: .white.opacity(0.0), location: max(0, shine - 0.30)),
+            .init(color: .white.opacity(0.50), location: shine),
+            .init(color: .white.opacity(0.0), location: min(1, shine + 0.30)),
+        ])
+
+        var crest = Path()
+        if let first = upper.first { crest.move(to: first) }
+        for point in upper.dropFirst() { crest.addLine(to: point) }
+
+        ctx.stroke(crest,
+                   with: .linearGradient(crestStops, startPoint: .zero, endPoint: CGPoint(x: width, y: 0)),
+                   lineWidth: 1.1)
+        ctx.opacity = 0.25
+        ctx.stroke(crest,
+                   with: .linearGradient(crestStops, startPoint: .zero, endPoint: CGPoint(x: width, y: 0)),
+                   lineWidth: 5)
+        ctx.opacity = 1
+    }
+
+    private func sparkles(_ ctx: inout GraphicsContext,
+                          width: Double, height: Double, horizon: Double, time: Double) {
+        for index in 0..<20 {
             let seedX = frac(sin(Double(index) * 127.1) * 43758.5453)
             let seedY = frac(sin(Double(index) * 311.7) * 12543.2107)
-            let x = seedX * width + 18 * sin(time * 0.35 + Double(index))
-            let y = (0.58 + seedY * 0.38) * height + 9 * sin(time * 0.5 + Double(index) * 1.7)
-            let twinkle = 0.5 + 0.5 * sin(time * 1.7 + Double(index) * 2.3)
-            let radius = 0.5 + 0.9 * frac(sin(Double(index) * 91.7) * 8128.3)
-            let alpha = 0.07 + 0.24 * twinkle
+            let x = seedX * width + 20 * sin(time * 0.3 + Double(index))
+            let y = horizon + seedY * height * 0.34 + 8 * sin(time * 0.45 + Double(index) * 1.7)
+            let twinkle = 0.5 + 0.5 * sin(time * 1.5 + Double(index) * 2.3)
+            let radius = 0.5 + 1.0 * frac(sin(Double(index) * 91.7) * 8128.3)
+            let alpha = 0.05 + 0.22 * twinkle
             ctx.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius,
                                             width: radius * 2, height: radius * 2)),
                      with: .color(.white.opacity(alpha)))

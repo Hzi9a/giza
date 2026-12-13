@@ -239,6 +239,13 @@ final class PlayerEngine: NSObject, ObservableObject {
                     self.videoActive = true
                     self.isPlaying = true
                     self.message = nil
+                    if self.artworkImage == nil {
+                        self.fetchArtwork(track)
+                    }
+                    self.updateNowPlaying()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        self.updateNowPlaying()
+                    }
                 }
             } catch {
                 DispatchQueue.main.async { self.message = "Video failed" }
@@ -510,6 +517,8 @@ final class PlayerEngine: NSObject, ObservableObject {
             MPMediaItemPropertyArtist: track.artist,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyIsLiveStream: false,
         ]
         if duration > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = duration
@@ -521,6 +530,14 @@ final class PlayerEngine: NSObject, ObservableObject {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+
+        if #available(iOS 16.2, *) {
+            LiveActivityController.shared.update(track: track,
+                                                 isPlaying: isPlaying,
+                                                 elapsed: elapsed,
+                                                 duration: duration)
+        }
     }
 
     private func fetchArtwork(_ track: Track) {

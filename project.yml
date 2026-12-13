@@ -17,19 +17,44 @@ targets:
       - path: Giza
         excludes:
           - Info.plist
+    dependencies:
+      - target: GizaWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.giza.ios
         PRODUCT_NAME: Giza
         INFOPLIST_FILE: Giza/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "0.15.0"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "0.16.0"
+        CURRENT_PROJECT_VERSION: "16"
         ENABLE_BITCODE: NO
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         SWIFT_STRICT_CONCURRENCY: minimal
+  GizaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: GizaWidgets
+        excludes:
+          - Info.plist
+      - path: Giza/Model/PlaybackActivityAttributes.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.giza.ios.widgets
+        PRODUCT_NAME: GizaWidgets
+        INFOPLIST_FILE: GizaWidgets/Info.plist
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "0.16.0"
+        CURRENT_PROJECT_VERSION: "16"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        IPHONEOS_DEPLOYMENT_TARGET: "16.2"
+        SWIFT_VERSION: "5.0"
 schemes:
   Giza:
     build:

@@ -10,6 +10,7 @@ struct XMBItem: Identifiable, Equatable {
         case track(Track)
         case account
         case accountLiked
+        case appearance
         case placeholder(String, String?)
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum GlyphKind {
-    case play, pause, next, previous, queue, signal, heart, download
+    case play, pause, next, previous, queue, signal, heart, download, lyrics
 }
 
 struct GlyphShape: Shape {
@@ -75,6 +75,15 @@ struct GlyphShape: Shape {
             path.addRoundedRect(in: CGRect(x: w * 0.20, y: h * 0.82, width: w * 0.60, height: h * 0.09),
                                 cornerSize: corner)
 
+        case .lyrics:
+            let corner = CGSize(width: w * 0.03, height: w * 0.03)
+            let widths: [Double] = [0.72, 0.52, 0.62, 0.40]
+            for (index, factor) in widths.enumerated() {
+                let y = h * (0.18 + Double(index) * 0.18)
+                path.addRoundedRect(in: CGRect(x: w * 0.14, y: y, width: w * factor, height: h * 0.09),
+                                    cornerSize: corner)
+            }
+
         case .heart:
             path.move(to: CGPoint(x: w * 0.50, y: h * 0.90))
             path.addCurve(to: CGPoint(x: w * 0.02, y: h * 0.32),
@@ -105,16 +114,26 @@ struct ControlGlyph: View {
         GlyphShape(kind: kind)
             .fill(
                 LinearGradient(
-                    colors: [Color.white, Color(white: 0.78)],
+                    colors: [Color.white, Color(white: 0.90), Color(white: 0.72)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             )
             .overlay(
                 GlyphShape(kind: kind)
-                    .stroke(Color.white.opacity(0.35), lineWidth: 0.5)
+                    .fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.85), .clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
             )
-            .shadow(color: .black.opacity(0.45), radius: 1.5, y: 1)
+            .overlay(
+                GlyphShape(kind: kind)
+                    .stroke(Color.white.opacity(0.40), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.5), radius: 1.6, y: 1)
             .frame(width: size, height: size)
     }
 }

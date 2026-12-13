@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 struct NowPlayingPage: View {
@@ -7,82 +8,155 @@ struct NowPlayingPage: View {
     @ObservedObject private var player = PlayerEngine.shared
     @ObservedObject private var library = Library.shared
     @ObservedObject private var media = MediaStore.shared
+    @ObservedObject private var theme = ThemeStore.shared
 
+    @State private var controlsVisible = false
+    @State private var lastInteraction = Date()
     @State private var showQueue = false
+    @State private var showLyrics = false
+    @State private var lyrics: [LyricLine] = []
 
-    private var hue: Double { player.coverHue ?? 0.62 }
+    private static let hideTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private var hue: Double { player.coverHue ?? theme.hue }
 
     var body: some View {
         ZStack {
             WaveView(tint: hue)
 
             VisualizerView(hue: hue, active: player.isPlaying)
-                .frame(height: layout.isLandscape ? 70 : 110)
+                .frame(height: layout.isLandscape ? 64 : 100)
                 .frame(maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, layout.isLandscape ? 4 : 10)
-                .opacity(0.75)
+                .padding(.bottom, layout.isLandscape ? 2 : 8)
+                .opacity(0.7)
+
+            Color.clear
+                .contentShape(Rectangle())
+                .allowsHitTesting(!controlsVisible)
+                .onTapGesture { reveal() }
 
             if let track = player.current {
-                Group {
-                    if layout.isLandscape {
-                        landscape(track)
-                    } else {
-                        portrait(track)
-                    }
+                if controlsVisible {
+                    controls(track)
+                        .transition(.opacity)
+                        .simultaneousGesture(TapGesture().onEnded { lastInteraction = Date() })
+                } else {
+                    idle(track)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
-                .padding(.horizontal, layout.margin)
-                .padding(.vertical, 12)
             } else {
                 empty
             }
 
             if showQueue {
-                Color.black.opacity(0.35)
-                    .ignoresSafeArea()
-                    .onTapGesture { showQueue = false }
-
-                VStack(spacing: 0) {
-                    Spacer()
+                sheetLayer {
                     QueueSheet(layout: layout) { showQueue = false }
                 }
-                .transition(.move(edge: .bottom))
+            }
+
+            if showLyrics {
+                sheetLayer {
+                    LyricsSheet(lines: lyrics, elapsed: player.elapsed, layout: layout) {
+                        showLyrics = false
+                    }
+                }
             }
         }
+        .animation(.easeInOut(duration: 0.22), value: controlsVisible)
         .animation(.easeOut(duration: 0.24), value: showQueue)
+        .animation(.easeOut(duration: 0.24), value: showLyrics)
+        .onReceive(Self.hideTimer) { now in
+            guard controlsVisible, !showQueue, !showLyrics else { return }
+            if now.timeIntervalSince(lastInteraction) > 5 {
+                controlsVisible = false
+            }
+        }
+        .task(id: player.current?.id) {
+            guard let track = player.current else {
+                await MainActor.run { lyrics = [] }
+                return
+            }
+            let found = await LyricsService.shared.lyrics(for: track)
+            await MainActor.run { lyrics = found }
+        }
         .contentShape(Rectangle())
     }
 
-    // MARK: - Portrait
+    // MARK: - Idle (PS3 player: cover bottom-left, shiny text)
 
-    private func portrait(_ track: Track) -> some View {
-        let side = min(layout.size.width * 0.60, 240)
+    private func idle(_ track: Track) -> some View {
+        VStack {
+            Spacer()
+            HStack(alignment: .bottom, spacing: 14) {
+                Artwork(url: track.artworkURL(size: 300),
+                        size: idleCover,
+                        radius: idleCover * 0.10,
+                        glowHue: hue)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(track.title)
+                        .ps3Ink(17)
+                        .lineLimit(1)
+                    Text(track.subtitle)
+                        .font(.system(size: 11, weight: .light))
+                        .foregroundColor(.white.opacity(0.55))
+                        .lineLimit(1)
+                    Text("\(timeText(player.elapsed)) / \(timeText(player.duration))")
+                        .font(.system(size: 10, weight: .light))
+                        .foregroundColor(.white.opacity(0.38))
+                        .padding(.top, 2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(layout.margin)
+        }
+    }
+
+    private var idleCover: CGFloat {
+        min(layout.size.width * (layout.isLandscape ? 0.22 : 0.30), 130)
+    }
+
+    // MARK: - Controls
+
+    @ViewBuilder
+    private func controls(_ track: Track) -> some View {
+        if layout.isLandscape {
+            landscapeControls(track)
+        } else {
+            portraitControls(track)
+        }
+    }
+
+    private func portraitControls(_ track: Track) -> some View {
+        let side = min(layout.size.width * 0.58, 230)
         return VStack(spacing: 0) {
             HStack {
                 BackButton(action: onBack)
                 Spacer()
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
             Artwork(url: track.artworkURL(size: 700), size: side, radius: side * 0.09, glowHue: hue)
 
-            Spacer(minLength: 14)
+            Spacer(minLength: 12)
 
             titleBlock(track, centred: true)
 
             progress
-                .padding(.top, 12)
+                .padding(.top, 10)
 
-            controls(track)
-                .padding(.top, 14)
+            buttons(track)
+                .padding(.top, 12)
 
             Spacer(minLength: 0)
         }
+        .padding(.horizontal, layout.margin)
+        .padding(.vertical, 12)
     }
 
-    // MARK: - Landscape
-
-    private func landscape(_ track: Track) -> some View {
+    private func landscapeControls(_ track: Track) -> some View {
         let side = min(layout.size.height - 44, 300)
         return HStack(spacing: 26) {
             Artwork(url: track.artworkURL(size: 700), size: side, radius: side * 0.10, glowHue: hue)
@@ -94,29 +168,29 @@ struct NowPlayingPage: View {
                 }
                 titleBlock(track, centred: false)
                 progress
-                controls(track)
+                buttons(track)
                 Spacer(minLength: 0)
             }
         }
+        .padding(.horizontal, layout.margin)
+        .padding(.vertical, 12)
     }
-
-    // MARK: - Pieces
 
     private func titleBlock(_ track: Track, centred: Bool) -> some View {
         VStack(alignment: centred ? .center : .leading, spacing: 3) {
             Text(track.title)
-                .font(.system(size: 19, weight: .light))
+                .ps3Ink(19)
                 .lineLimit(2)
                 .multilineTextAlignment(centred ? .center : .leading)
             Text(track.subtitle)
-                .font(.system(size: 11))
+                .font(.system(size: 11, weight: .light))
                 .foregroundColor(Palette.dim)
                 .lineLimit(1)
         }
         .frame(maxWidth: centred ? .infinity : nil)
     }
 
-    private func controls(_ track: Track) -> some View {
+    private func buttons(_ track: Track) -> some View {
         VStack(spacing: 12) {
             HStack(spacing: 22) {
                 circleButton(.previous, size: 46, glyph: 16) {
@@ -133,8 +207,9 @@ struct NowPlayingPage: View {
                 }
             }
 
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 smallButton(.queue) { showQueue = true }
+                smallButton(.lyrics) { showLyrics = true }
                 smallButton(.signal) { player.startRadio() }
                 smallButton(.download, active: !media.isDownloaded(track.id)) {
                     if media.isDownloaded(track.id) {
@@ -158,6 +233,13 @@ struct NowPlayingPage: View {
                     .font(.system(size: 10))
                     .foregroundColor(.white.opacity(0.42))
             }
+
+            if let message = player.message {
+                Text(message)
+                    .font(.system(size: 10))
+                    .foregroundColor(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -167,7 +249,7 @@ struct NowPlayingPage: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(Color.white.opacity(0.07))
+                    .fill(Color.white.opacity(0.06))
                 Circle()
                     .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8)
                 ControlGlyph(kind: kind, size: glyph)
@@ -189,7 +271,7 @@ struct NowPlayingPage: View {
                 ControlGlyph(kind: kind, size: 15)
                     .opacity(active ? 1 : 0.45)
             }
-            .frame(width: 40, height: 40)
+            .frame(width: 38, height: 38)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -214,6 +296,7 @@ struct NowPlayingPage: View {
                             guard player.duration > 0, geo.size.width > 0 else { return }
                             let ratio = min(1, max(0, value.location.x / geo.size.width))
                             player.seek(to: Double(ratio) * player.duration)
+                            lastInteraction = Date()
                         }
                 )
             }
@@ -229,16 +312,37 @@ struct NowPlayingPage: View {
         }
     }
 
+    @ViewBuilder
+    private func sheetLayer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        Color.black.opacity(0.35)
+            .ignoresSafeArea()
+            .onTapGesture {
+                showQueue = false
+                showLyrics = false
+            }
+
+        VStack(spacing: 0) {
+            Spacer()
+            content()
+        }
+        .transition(.move(edge: .bottom))
+    }
+
     private var empty: some View {
         VStack(spacing: 10) {
             Text("Nothing playing")
-                .font(.system(size: 20, weight: .ultraLight))
+                .ps3Ink(20)
             Text("Pick a song from Search.")
                 .font(.system(size: 12))
                 .foregroundColor(Palette.dim)
             BackButton(action: onBack)
                 .padding(.top, 8)
         }
+    }
+
+    private func reveal() {
+        controlsVisible = true
+        lastInteraction = Date()
     }
 
     private func timeText(_ seconds: Double) -> String {

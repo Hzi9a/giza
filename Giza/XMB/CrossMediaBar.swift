@@ -8,6 +8,7 @@ struct CrossMediaBar: View {
         case nowPlaying
         case account
         case accountLiked
+        case appearance
         case placeholder(String, String?)
     }
 
@@ -16,6 +17,7 @@ struct CrossMediaBar: View {
     @ObservedObject private var library = Library.shared
     @ObservedObject private var media = MediaStore.shared
     @ObservedObject private var account = AccountManager.shared
+    @ObservedObject private var theme = ThemeStore.shared
 
     @State private var column = 0
     @State private var row = 0
@@ -34,7 +36,7 @@ struct CrossMediaBar: View {
             let layout = XMBLayout(size: geo.size)
 
             ZStack {
-                WaveView(tint: player.coverHue ?? Palette.accentHue, paused: !routes.isEmpty)
+                WaveView(tint: player.coverHue ?? theme.hue, paused: !routes.isEmpty)
 
                 ClockView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -151,15 +153,15 @@ struct CrossMediaBar: View {
                         symbol: "person.crop.circle",
                         action: .account),
                 XMBItem(title: "Appearance", symbol: "circle.lefthalf.filled",
-                        action: .placeholder("Appearance", "Themes and wave colour arrive in M3.")),
+                        action: .appearance),
                 XMBItem(title: "Playback", symbol: "play.circle",
-                        action: .placeholder("Playback", "Equaliser and crossfade arrive in M3.")),
+                        action: .placeholder("Playback", "Equaliser and crossfade arrive next.")),
                 XMBItem(title: "Sounds",
                         subtitle: soundsOn ? "On" : "Off",
                         symbol: "speaker.wave.2",
                         action: .toggleSound),
                 XMBItem(title: "About", symbol: "info.circle",
-                        action: .placeholder("About", "Giza 0.4 — XMB music client. Playback is cached locally; downloads are permanent. Search and radio use YouTube Music, audio uses the iOS identity.")),
+                        action: .placeholder("About", "Giza 0.7 — XMB music client. Streams use the visionOS identity, downloads are permanent, lyrics come from LRCLIB.")),
             ]),
         ]
     }
@@ -185,7 +187,7 @@ struct CrossMediaBar: View {
 
         return ZStack {
             IconRow(columns: columns, selected: column, layout: layout,
-                    hue: player.coverHue ?? Palette.accentHue) { index in
+                    hue: player.coverHue ?? theme.hue) { index in
                 select(column: index)
             }
             .position(x: width / 2, y: layout.iconRowY + 6)
@@ -243,6 +245,8 @@ struct CrossMediaBar: View {
             }
         case .accountLiked:
             AccountLikedPage(layout: layout, onBack: pop)
+        case .appearance:
+            AppearancePage(layout: layout, onBack: pop)
         case .placeholder(let title, let message):
             PlaceholderPage(title: title, message: message, layout: layout, onBack: pop)
         }
@@ -348,6 +352,8 @@ struct CrossMediaBar: View {
             routes.append(.account)
         case .accountLiked:
             routes.append(.accountLiked)
+        case .appearance:
+            routes.append(.appearance)
         case .placeholder(let title, let message):
             routes.append(.placeholder(title, message))
         }

@@ -44,3 +44,51 @@ enum Wave {
         return (tint + drift).truncatingRemainder(dividingBy: 1)
     }
 }
+
+/// The PS3 theme colour chosen in Settings. The wave falls back to it when no
+/// cover is playing.
+final class ThemeStore: ObservableObject {
+    static let shared = ThemeStore()
+
+    @Published var hue: Double {
+        didSet { UserDefaults.standard.set(hue, forKey: "giza.hue") }
+    }
+
+    static let presets: [(String, Double)] = [
+        ("Original", 0.58),
+        ("Emerald", 0.33),
+        ("Violet", 0.78),
+        ("Crimson", 0.99),
+        ("Amber", 0.10),
+        ("Teal", 0.47),
+    ]
+
+    private init() {
+        hue = UserDefaults.standard.object(forKey: "giza.hue") as? Double ?? Palette.accentHue
+    }
+}
+
+/// PS3-style type: white with a subtle top-to-bottom sheen and a soft shadow.
+struct PS3Ink: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: size, weight: weight))
+            .foregroundStyle(
+                LinearGradient(
+                    colors: [Color.white, Color(white: 0.78)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .shadow(color: .black.opacity(0.5), radius: 1.4, y: 1)
+    }
+}
+
+extension View {
+    func ps3Ink(_ size: CGFloat, weight: Font.Weight = .light) -> some View {
+        modifier(PS3Ink(size: size, weight: weight))
+    }
+}

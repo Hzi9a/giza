@@ -62,5 +62,7 @@
 	<true/>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a cover image for a playlist.</string>
 </dict>
 </plist>

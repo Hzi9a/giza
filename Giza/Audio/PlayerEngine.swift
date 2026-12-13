@@ -192,6 +192,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     }
 
     private func load(_ track: Track) {
+        History.shared.record(track)
         current = track
         elapsed = 0
         duration = Double(track.duration ?? 0)

@@ -118,6 +118,23 @@ final class MediaStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
         saveIndex()
     }
 
+    /// Drop streamed copies older than a week so the cache cannot grow forever.
+    func trimCache() {
+        let cutoff = Date().addingTimeInterval(-7 * 24 * 3600)
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: streamsFolder,
+            includingPropertiesForKeys: keys
+        )) ?? []
+        for file in files {
+            let values = try? file.resourceValues(forKeys: Set(keys))
+            let date = values?.contentModificationDate ?? .distantPast
+            if date < cutoff {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
     // MARK: - Download plumbing
 
     private func totalLength(_ source: StreamSource) async throws -> Int? {

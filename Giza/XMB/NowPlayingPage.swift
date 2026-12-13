@@ -14,6 +14,7 @@ struct NowPlayingPage: View {
     @State private var lastInteraction = Date()
     @State private var showQueue = false
     @State private var showLyrics = false
+    @State private var showPlaylists = false
     @State private var lyrics: [LyricLine] = []
 
     private static let hideTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -59,6 +60,14 @@ struct NowPlayingPage: View {
                 sheetLayer {
                     LyricsSheet(lines: lyrics, elapsed: player.elapsed, layout: layout) {
                         showLyrics = false
+                    }
+                }
+            }
+
+            if showPlaylists, let track = player.current {
+                sheetLayer {
+                    PlaylistPickerSheet(track: track, layout: layout) {
+                        showPlaylists = false
                     }
                 }
             }
@@ -210,6 +219,7 @@ struct NowPlayingPage: View {
             HStack(spacing: 12) {
                 smallButton(.queue) { showQueue = true }
                 smallButton(.lyrics) { showLyrics = true }
+                smallButton(.plus) { showPlaylists = true }
                 smallButton(.signal) { player.startRadio() }
                 smallButton(.download, active: !media.isDownloaded(track.id)) {
                     if media.isDownloaded(track.id) {

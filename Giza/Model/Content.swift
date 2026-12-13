@@ -11,6 +11,9 @@ struct XMBItem: Identifiable, Equatable {
         case account
         case accountLiked
         case appearance
+        case history
+        case playlists
+        case playlist(UUID)
         case placeholder(String, String?)
     }
 

@@ -1,43 +1,42 @@
 import Combine
 import SwiftUI
 
+/// PS3 clock: date and time in a dark rounded tab at the top right.
 struct ClockView: View {
     @State private var now = Date()
     private let ticker = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(Self.time.string(from: now))
-                    .font(.system(size: 15, weight: .light, design: .rounded))
-                Text(Self.day.string(from: now))
-                    .font(.system(size: 9, weight: .light))
-                    .foregroundColor(Palette.dim)
-            }
+        HStack(spacing: 7) {
+            Text(Self.day.string(from: now))
+                .font(.system(size: 10, weight: .light))
+                .foregroundColor(.white.opacity(0.62))
+
+            Text(Self.time.string(from: now))
+                .ps3Ink(13, weight: .regular)
         }
-        .foregroundColor(.white)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .background(
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(.black.opacity(0.30))
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .fill(.black.opacity(0.34))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .stroke(.white.opacity(0.10), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .stroke(.white.opacity(0.22), lineWidth: 0.6)
         )
         .onReceive(ticker) { now = $0 }
     }
 
     private static let time: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
+        formatter.setLocalizedDateFormatFromTemplate("jm")
         return formatter
     }()
 
     private static let day: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE d MMMM"
+        formatter.dateFormat = "d/M"
         return formatter
     }()
 }

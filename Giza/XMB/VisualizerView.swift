@@ -7,7 +7,7 @@ struct VisualizerView: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { context in
-            Canvas { ctx, size in
+            Canvas(opaque: false, rendersAsynchronously: true) { ctx, size in
                 let time = context.date.timeIntervalSinceReferenceDate
                 let bars = 56
                 let gap = 2.0

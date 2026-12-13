@@ -9,6 +9,9 @@ struct CrossMediaBar: View {
         case account
         case accountLiked
         case appearance
+        case history
+        case playlists
+        case playlist(UUID)
         case placeholder(String, String?)
     }
 
@@ -18,6 +21,8 @@ struct CrossMediaBar: View {
     @ObservedObject private var media = MediaStore.shared
     @ObservedObject private var account = AccountManager.shared
     @ObservedObject private var theme = ThemeStore.shared
+    @ObservedObject private var history = History.shared
+    @ObservedObject private var playlists = Playlists.shared
 
     @State private var column = 0
     @State private var row = 0
@@ -116,8 +121,16 @@ struct CrossMediaBar: View {
             )
         }
         libraryItems.append(
-            XMBItem(title: "Playlists", symbol: "music.note.list",
-                    action: .placeholder("Playlists", nil))
+            XMBItem(title: "Recently played",
+                    subtitle: "\(history.items.count) tracks",
+                    symbol: "clock",
+                    action: .history)
+        )
+        libraryItems.append(
+            XMBItem(title: "Playlists",
+                    subtitle: "\(playlists.items.count) playlists",
+                    symbol: "music.note.list",
+                    action: .playlists)
         )
 
         var downloadItems: [XMBItem] = media.downloads.map { track in
@@ -247,6 +260,23 @@ struct CrossMediaBar: View {
             AccountLikedPage(layout: layout, onBack: pop)
         case .appearance:
             AppearancePage(layout: layout, onBack: pop)
+        case .history:
+            TrackListPage(title: "Recently played", tracks: history.items,
+                          layout: layout, onBack: pop) { track in
+                player.play(track, queue: history.items)
+                Sounds.shared.play(.confirm)
+                routes.append(.nowPlaying)
+            }
+        case .playlists:
+            PlaylistsPage(layout: layout, onBack: pop) { id in
+                routes.append(.playlist(id))
+            }
+        case .playlist(let id):
+            PlaylistPage(playlistID: id, layout: layout, onBack: pop) { track, queue in
+                player.play(track, queue: queue)
+                Sounds.shared.play(.confirm)
+                routes.append(.nowPlaying)
+            }
         case .placeholder(let title, let message):
             PlaceholderPage(title: title, message: message, layout: layout, onBack: pop)
         }
@@ -354,6 +384,12 @@ struct CrossMediaBar: View {
             routes.append(.accountLiked)
         case .appearance:
             routes.append(.appearance)
+        case .history:
+            routes.append(.history)
+        case .playlists:
+            routes.append(.playlists)
+        case .playlist(let id):
+            routes.append(.playlist(id))
         case .placeholder(let title, let message):
             routes.append(.placeholder(title, message))
         }

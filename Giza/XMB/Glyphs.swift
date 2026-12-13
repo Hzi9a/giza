@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum GlyphKind {
-    case play, pause, next, previous, queue, signal, heart, download, lyrics
+    case play, pause, next, previous, queue, signal, heart, download, lyrics, plus
 }
 
 struct GlyphShape: Shape {
@@ -83,6 +83,13 @@ struct GlyphShape: Shape {
                 path.addRoundedRect(in: CGRect(x: w * 0.14, y: y, width: w * factor, height: h * 0.09),
                                     cornerSize: corner)
             }
+
+        case .plus:
+            let corner = CGSize(width: w * 0.03, height: w * 0.03)
+            path.addRoundedRect(in: CGRect(x: w * 0.44, y: h * 0.16, width: w * 0.12, height: h * 0.68),
+                                cornerSize: corner)
+            path.addRoundedRect(in: CGRect(x: w * 0.16, y: h * 0.44, width: w * 0.68, height: h * 0.12),
+                                cornerSize: corner)
 
         case .heart:
             path.move(to: CGPoint(x: w * 0.50, y: h * 0.90))

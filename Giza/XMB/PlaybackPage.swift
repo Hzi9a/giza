@@ -6,11 +6,13 @@ struct PlaybackPage: View {
 
     @ObservedObject private var player = PlayerEngine.shared
     @ObservedObject private var media = MediaStore.shared
+    @AppStorage("giza.screensaver") private var screensaver: Double = 60
 
     @State private var selectedSleep: Int?
     @State private var cacheCleared = false
 
     private let sleepOptions = [15, 30, 60, 90]
+    private let speeds: [Float] = [0.75, 1, 1.25, 1.5]
 
     var body: some View {
         ZStack {
@@ -44,6 +46,32 @@ struct PlaybackPage: View {
                     Text("Pauses in \(max(1, Int(remaining / 60))) min")
                         .font(.system(size: 10))
                         .foregroundColor(Palette.dim)
+                }
+
+                Text("Speed")
+                    .font(.system(size: 11))
+                    .foregroundColor(Palette.dim)
+                    .padding(.top, 6)
+
+                HStack(spacing: 8) {
+                    ForEach(speeds, id: \.self) { value in
+                        chip(String(format: "%g×", Double(value)), selected: abs(player.speed - value) < 0.01) {
+                            player.setSpeed(value)
+                            Sounds.shared.play(.tick)
+                        }
+                    }
+                }
+
+                Text("Screen saver")
+                    .font(.system(size: 11))
+                    .foregroundColor(Palette.dim)
+                    .padding(.top, 6)
+
+                HStack(spacing: 8) {
+                    chip("30s", selected: abs(screensaver - 30) < 0.1) { screensaver = 30 }
+                    chip("1m", selected: abs(screensaver - 60) < 0.1) { screensaver = 60 }
+                    chip("2m", selected: abs(screensaver - 120) < 0.1) { screensaver = 120 }
+                    chip("Off", selected: screensaver == 0) { screensaver = 0 }
                 }
 
                 Text("Offline")

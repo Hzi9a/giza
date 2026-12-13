@@ -54,6 +54,10 @@ final class ThemeStore: ObservableObject {
         didSet { UserDefaults.standard.set(hue, forKey: "giza.hue") }
     }
 
+    @Published var waveEnabled: Bool {
+        didSet { UserDefaults.standard.set(waveEnabled, forKey: "giza.wave") }
+    }
+
     static let presets: [(String, Double)] = [
         ("Original", 0.58),
         ("Emerald", 0.33),
@@ -65,6 +69,11 @@ final class ThemeStore: ObservableObject {
 
     private init() {
         hue = UserDefaults.standard.object(forKey: "giza.hue") as? Double ?? Palette.accentHue
+        if UserDefaults.standard.object(forKey: "giza.wave") == nil {
+            waveEnabled = true
+        } else {
+            waveEnabled = UserDefaults.standard.bool(forKey: "giza.wave")
+        }
     }
 }
 

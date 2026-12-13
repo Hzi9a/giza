@@ -21,6 +21,7 @@ struct XMBItem: Identifiable, Equatable {
         case scrobbling
         case local
         case home
+        case stats
         case placeholder(String, String?)
     }
 

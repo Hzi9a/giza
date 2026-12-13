@@ -6,6 +6,7 @@ struct QueueSheet: View {
     let onClose: () -> Void
 
     @ObservedObject private var player = PlayerEngine.shared
+    @State private var saved = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,6 +20,21 @@ struct QueueSheet: View {
                 Text("Queue")
                     .font(.system(size: 15, weight: .light))
                 Spacer()
+
+                if saved {
+                    Text("Saved")
+                        .font(.system(size: 10))
+                        .foregroundColor(Palette.dim)
+                }
+
+                Button {
+                    saveQueue()
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.55))
+                }
+                .buttonStyle(.plain)
 
                 Button {
                     player.toggleShuffle()
@@ -78,5 +94,17 @@ struct QueueSheet: View {
         layout.isLandscape
             ? min(layout.size.height * 0.74, 300)
             : min(layout.size.height * 0.52, 420)
+    }
+
+    private func saveQueue() {
+        guard !player.queue.isEmpty else { return }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "d MMM HH:mm"
+        let playlist = Playlists.shared.create("Queue \(formatter.string(from: Date()))")
+        for track in player.queue {
+            Playlists.shared.add(track, to: playlist.id)
+        }
+        saved = true
+        Sounds.shared.play(.confirm)
     }
 }

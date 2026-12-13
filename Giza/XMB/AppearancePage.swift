@@ -26,6 +26,33 @@ struct AppearancePage: View {
                     }
                 }
 
+                HStack {
+                    Text("Wave animation")
+                        .font(.system(size: 13, weight: .light))
+                        .foregroundColor(.white.opacity(0.8))
+                    Spacer()
+                    Button {
+                        theme.waveEnabled.toggle()
+                        Sounds.shared.play(.tick)
+                    } label: {
+                        Text(theme.waveEnabled ? "On" : "Off")
+                            .font(.system(size: 12, weight: .light))
+                            .foregroundColor(.white.opacity(0.9))
+                            .padding(.horizontal, 14)
+                            .frame(height: 30)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(.white.opacity(0.10))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .stroke(.white.opacity(0.2), lineWidth: 0.6)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 4)
+
                 Spacer(minLength: 0)
             }
             .padding(layout.margin)

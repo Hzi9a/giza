@@ -19,6 +19,7 @@ struct CrossMediaBar: View {
         case scrobbling
         case local
         case home
+        case stats
         case placeholder(String, String?)
     }
 
@@ -40,8 +41,8 @@ struct CrossMediaBar: View {
     @State private var soundsOn = Sounds.shared.enabled
     @State private var idle = false
     @State private var lastActivity = Date()
+    @AppStorage("giza.screensaver") private var screensaver: Double = 60
 
-    private let idleLimit: TimeInterval = 60
     private static let idleTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -49,7 +50,8 @@ struct CrossMediaBar: View {
             let layout = XMBLayout(size: geo.size)
 
             ZStack {
-                WaveView(tint: player.coverHue ?? theme.hue, paused: !routes.isEmpty)
+                WaveView(tint: player.coverHue ?? theme.hue,
+                         paused: !theme.waveEnabled || !routes.isEmpty)
 
                 ClockView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -84,8 +86,8 @@ struct CrossMediaBar: View {
             }
             .background(ActivityMonitor { wake() })
             .onReceive(Self.idleTimer) { now in
-                guard !idle else { return }
-                if now.timeIntervalSince(lastActivity) > idleLimit {
+                guard !idle, screensaver > 0 else { return }
+                if now.timeIntervalSince(lastActivity) > screensaver {
                     idle = true
                 }
             }
@@ -145,6 +147,12 @@ struct CrossMediaBar: View {
                     subtitle: "\(localLibrary.tracks.count) imported",
                     symbol: "folder",
                     action: .local)
+        )
+        libraryItems.append(
+            XMBItem(title: "Stats",
+                    subtitle: "\(history.plays.values.reduce(0, +)) plays",
+                    symbol: "chart.bar",
+                    action: .stats)
         )
 
         var downloadItems: [XMBItem] = media.downloads.map { track in
@@ -339,6 +347,8 @@ struct CrossMediaBar: View {
                 Sounds.shared.play(.confirm)
                 routes.append(.nowPlaying)
             }
+        case .stats:
+            StatsPage(layout: layout, onBack: pop)
         case .placeholder(let title, let message):
             PlaceholderPage(title: title, message: message, layout: layout, onBack: pop)
         }
@@ -466,6 +476,8 @@ struct CrossMediaBar: View {
             routes.append(.local)
         case .home:
             routes.append(.home)
+        case .stats:
+            routes.append(.stats)
         case .placeholder(let title, let message):
             routes.append(.placeholder(title, message))
         }

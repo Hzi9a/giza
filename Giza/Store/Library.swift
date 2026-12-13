@@ -26,12 +26,17 @@ final class Library: ObservableObject {
     }
 
     func toggle(_ track: Track) {
-        if isFavourite(track) {
+        let wasFavourite = isFavourite(track)
+        if wasFavourite {
             favourites.removeAll { $0.id == track.id }
         } else {
             favourites.insert(track, at: 0)
         }
         save()
+
+        if AccountManager.shared.signedIn {
+            Task { await InnerTube.shared.setLiked(!wasFavourite, videoID: track.id) }
+        }
     }
 
     private func save() {

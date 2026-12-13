@@ -63,6 +63,10 @@ struct SearchPage: View {
 
                 filterChips
 
+                if search.query.count < 2 && !search.recent.isEmpty {
+                    recentSearches
+                }
+
                 results
 
                 Spacer(minLength: 0)
@@ -160,6 +164,36 @@ struct SearchPage: View {
              : "No results.")
             .font(.system(size: 12))
             .foregroundColor(Palette.dim)
+    }
+
+    private var recentSearches: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Recent")
+                .font(.system(size: 10))
+                .foregroundColor(Palette.dim)
+                .padding(.top, 2)
+
+            ForEach(Array(search.recent.prefix(6).enumerated()), id: \.offset) { pair in
+                Button {
+                    search.use(pair.element)
+                    Sounds.shared.play(.tick)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.35))
+                        Text(pair.element)
+                            .font(.system(size: 13, weight: .light))
+                            .foregroundColor(.white.opacity(0.7))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private func entryTile(_ entry: HomeTile) -> some View {

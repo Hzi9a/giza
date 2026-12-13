@@ -8,8 +8,26 @@ final class SearchModel: ObservableObject {
     @Published private(set) var entries: [HomeTile] = []
     @Published private(set) var loading = false
     @Published private(set) var error: String?
+    @Published private(set) var recent: [String] = []
 
     private var task: Task<Void, Never>?
+    private let recentKey = "giza.recentSearches"
+
+    init() {
+        recent = UserDefaults.standard.stringArray(forKey: recentKey) ?? []
+    }
+
+    func use(_ text: String) {
+        query = text
+        submit()
+    }
+
+    private func record(_ text: String) {
+        var updated = recent.filter { $0.caseInsensitiveCompare(text) != .orderedSame }
+        updated.insert(text, at: 0)
+        recent = Array(updated.prefix(8))
+        UserDefaults.standard.set(recent, forKey: recentKey)
+    }
 
     func setFilter(_ newFilter: SearchFilter) {
         guard newFilter != filter else { return }
@@ -60,6 +78,9 @@ final class SearchModel: ObservableObject {
                 self.results = found.tracks
                 self.entries = found.entries
                 self.loading = false
+                if !found.tracks.isEmpty || !found.entries.isEmpty {
+                    self.record(text)
+                }
             }
         } catch {
             DispatchQueue.main.async {

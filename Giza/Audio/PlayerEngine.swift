@@ -19,6 +19,10 @@ final class PlayerEngine: NSObject, ObservableObject {
     @Published private(set) var sleepRemaining: TimeInterval?
     @Published private(set) var shuffleEnabled = false
     @Published private(set) var repeatMode: RepeatMode = .off
+    @Published private(set) var speed: Float = 1.0
+    @Published private(set) var videoActive = false
+
+    var avPlayer: AVPlayer { player }
 
     enum RepeatMode: String {
         case off, all, one
@@ -121,6 +125,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     func resume() {
         guard current != nil else { return }
         player.play()
+        applyRate()
         isPlaying = true
         updateNowPlaying()
     }
@@ -187,8 +192,54 @@ final class PlayerEngine: NSObject, ObservableObject {
         updateNowPlaying()
     }
 
-    func setSleepTimer(minutes: Int?) {
-        guard let minutes else {
+    func setSpeed(_ value: Float) {
+        speed = value
+        if isPlaying {
+            applyRate()
+        }
+    }
+
+    private func applyRate() {
+        if speed != 1 {
+            player.rate = speed
+        }
+    }
+
+    func toggleVideo() {
+        guard let track = current else { return }
+
+        if videoActive {
+            videoActive = false
+            load(track)
+            return
+        }
+
+        message = "Loading video…"
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let source = try await InnerTube.shared.stream(for: track.id)
+                guard let video = source.video else {
+                    DispatchQueue.main.async { self.message = "No video for this track" }
+                    return
+                }
+                DispatchQueue.main.async {
+                    self.candidates = []
+                    let item = AVPlayerItem(url: video)
+                    self.player.replaceCurrentItem(with: item)
+                    self.player.play()
+                    self.applyRate()
+                    self.videoActive = true
+                    self.isPlaying = true
+                    self.message = nil
+                }
+            } catch {
+                DispatchQueue.main.async { self.message = "Video failed" }
+            }
+        }
+    }
+
+    func setSleepTimer(minutes: Int?) {        guard let minutes else {
             sleepDeadline = nil
             sleepRemaining = nil
             return
@@ -266,6 +317,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         message = nil
         coverHue = nil
         artworkImage = nil
+        videoActive = false
         artworkTrackID = track.id
         updateNowPlaying()
         fetchArtwork(track)
@@ -316,6 +368,7 @@ final class PlayerEngine: NSObject, ObservableObject {
 
         player.replaceCurrentItem(with: item)
         player.play()
+        applyRate()
         isPlaying = true
         loading = false
         message = nil
@@ -381,6 +434,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         let item = AVPlayerItem(url: url)
         player.replaceCurrentItem(with: item)
         player.play()
+        applyRate()
         isPlaying = true
         loading = false
         updateNowPlaying()

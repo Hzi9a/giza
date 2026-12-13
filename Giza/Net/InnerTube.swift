@@ -33,6 +33,7 @@ struct HomeShelf: Identifiable, Equatable {
 struct StreamSource {
     let direct: URL?
     let hls: URL?
+    let video: URL?
     let contentLength: Int?
 }
 
@@ -281,6 +282,16 @@ final class InnerTube {
         let best = audio.max { ($0["bitrate"] as? Int ?? 0) < ($1["bitrate"] as? Int ?? 0) }
 
         let direct = (best?["url"] as? String).flatMap { URL(string: $0) }
+
+        let videos = formats.filter {
+            ($0["mimeType"] as? String)?.contains("video/mp4") == true
+        }
+        let playableVideo = videos
+            .filter { (($0["height"] as? Int) ?? 0) <= 720 }
+            .max { ($0["bitrate"] as? Int ?? 0) < ($1["bitrate"] as? Int ?? 0) }
+            ?? videos.min { (($0["height"] as? Int) ?? 9999) < (($1["height"] as? Int) ?? 9999) }
+        let video = (playableVideo?["url"] as? String).flatMap { URL(string: $0) }
+
         guard direct != nil || hls != nil else {
             throw InnerTubeError.noStream("No AAC audio")
         }
@@ -292,7 +303,16 @@ final class InnerTube {
             length = Int(text)
         }
 
-        return StreamSource(direct: direct, hls: hls, contentLength: length)
+        return StreamSource(direct: direct, hls: hls, video: video, contentLength: length)
+    }
+
+    func setLiked(_ liked: Bool, videoID: String) async {
+        _ = try? await post(liked ? "like/like" : "like/removelike",
+                            body: [
+                                "context": context,
+                                "target": ["videoId": videoID],
+                            ],
+                            authorized: true)
     }
 
     // MARK: - Visitor

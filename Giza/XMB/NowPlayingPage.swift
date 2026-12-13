@@ -23,13 +23,18 @@ struct NowPlayingPage: View {
 
     var body: some View {
         ZStack {
-            WaveView(tint: hue)
+            if player.videoActive {
+                VideoLayer(player: player.avPlayer)
+                    .ignoresSafeArea()
+            } else {
+                WaveView(tint: hue)
 
-            VisualizerView(hue: hue, active: player.isPlaying)
-                .frame(height: layout.isLandscape ? 64 : 100)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, layout.isLandscape ? 2 : 8)
-                .opacity(0.7)
+                VisualizerView(hue: hue, active: player.isPlaying)
+                    .frame(height: layout.isLandscape ? 64 : 100)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, layout.isLandscape ? 2 : 8)
+                    .opacity(0.7)
+            }
 
             Color.clear
                 .contentShape(Rectangle())
@@ -221,6 +226,10 @@ struct NowPlayingPage: View {
                 smallButton(.queue) { showQueue = true }
                 smallButton(.lyrics) { showLyrics = true }
                 smallButton(.plus) { showPlaylists = true }
+                symbolButton(player.videoActive ? "play.rectangle.fill" : "play.rectangle",
+                             active: player.videoActive) {
+                    player.toggleVideo()
+                }
                 smallButton(.signal) { player.startRadio() }
                 smallButton(.download, active: !media.isDownloaded(track.id)) {
                     if media.isDownloaded(track.id) {
@@ -281,6 +290,24 @@ struct NowPlayingPage: View {
                     .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7)
                 ControlGlyph(kind: kind, size: 15)
                     .opacity(active ? 1 : 0.45)
+            }
+            .frame(width: 38, height: 38)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func symbolButton(_ name: String, active: Bool,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.05))
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7)
+                Image(systemName: name)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundColor(.white.opacity(active ? 1 : 0.55))
             }
             .frame(width: 38, height: 38)
             .contentShape(Circle())

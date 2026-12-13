@@ -269,8 +269,8 @@ struct CrossMediaBar: View {
     private func page(_ route: Route, layout: XMBLayout) -> some View {
         switch route {
         case .search:
-            SearchPage(search: search, layout: layout, onBack: pop) { track in
-                player.play(track, queue: search.results)
+            SearchPage(search: search, layout: layout, onBack: pop) { track, queue in
+                player.play(track, queue: queue)
                 Sounds.shared.play(.confirm)
                 routes.append(.nowPlaying)
             }

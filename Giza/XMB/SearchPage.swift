@@ -127,7 +127,7 @@ struct SearchPage: View {
             ProgressView()
                 .progressViewStyle(CircularProgressViewStyle(tint: .white))
                 .padding(.top, 10)
-        } else if search.filter == .songs {
+        } else if search.filter == .songs || search.filter == .videos {
             if search.results.isEmpty {
                 hint
             } else {

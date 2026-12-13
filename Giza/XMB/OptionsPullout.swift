@@ -20,7 +20,12 @@ struct OptionsPullout: View {
                     .padding(.top, 24)
                     .padding(.bottom, 12)
 
-                option("Play now", "play.fill", action: onDismiss)
+                option("Play now", "play.fill", action: {
+                    if let track = item.track {
+                        PlayerEngine.shared.play(track)
+                    }
+                    onDismiss()
+                })
                 option("Play next", "text.line.first.and.arrowtriangle.forward", action: {
                     if let track = item.track {
                         PlayerEngine.shared.playNext(track)

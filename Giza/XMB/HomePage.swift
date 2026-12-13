@@ -44,6 +44,9 @@ struct HomePage: View {
                             if !forYou.isEmpty {
                                 trackShelf("For you", tracks: forYou)
                             }
+                            if !history.items.isEmpty {
+                                trackShelf("Recently played", tracks: Array(history.items.prefix(12)))
+                            }
                             if !seedTracks.isEmpty {
                                 trackShelf("Because you like \(seedTitle ?? "this")", tracks: seedTracks)
                             }

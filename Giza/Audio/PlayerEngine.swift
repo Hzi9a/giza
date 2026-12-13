@@ -21,6 +21,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     @Published private(set) var repeatMode: RepeatMode = .off
     @Published private(set) var speed: Float = 1.0
     @Published private(set) var videoActive = false
+    @Published private(set) var sleepAtTrackEnd = false
 
     var avPlayer: AVPlayer { player }
 
@@ -138,6 +139,12 @@ final class PlayerEngine: NSObject, ObservableObject {
 
     func advance() {
         guard !queue.isEmpty else { return }
+        if sleepAtTrackEnd {
+            sleepAtTrackEnd = false
+            pause()
+            message = "Sleep timer ended"
+            return
+        }
         if repeatMode == .one {
             seek(to: 0)
             resume()
@@ -247,6 +254,10 @@ final class PlayerEngine: NSObject, ObservableObject {
         let deadline = Date().addingTimeInterval(Double(minutes) * 60)
         sleepDeadline = deadline
         sleepRemaining = deadline.timeIntervalSinceNow
+    }
+
+    func setSleepAtTrackEnd(_ enabled: Bool) {
+        sleepAtTrackEnd = enabled
     }
 
     func toggleShuffle() {

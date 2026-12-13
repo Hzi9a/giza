@@ -108,7 +108,7 @@ final class InnerTube {
         }
 
         let json = try await post("search", body: body, authorized: true)
-        if filter == .songs {
+        if filter == .songs || filter == .videos {
             return (tracksFromSearch(json), [])
         }
         return ([], entriesFromSearch(json))

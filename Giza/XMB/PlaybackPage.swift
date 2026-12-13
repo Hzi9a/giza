@@ -48,6 +48,12 @@ struct PlaybackPage: View {
                         .foregroundColor(Palette.dim)
                 }
 
+                chip("End of track", selected: player.sleepAtTrackEnd) {
+                    player.setSleepAtTrackEnd(!player.sleepAtTrackEnd)
+                    Sounds.shared.play(.tick)
+                }
+                .padding(.top, 2)
+
                 Text("Speed")
                     .font(.system(size: 11))
                     .foregroundColor(Palette.dim)

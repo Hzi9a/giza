@@ -12,6 +12,10 @@ struct CrossMediaBar: View {
         case history
         case playlists
         case playlist(UUID)
+        case albums
+        case artists
+        case playback
+        case tracks(String, [Track])
         case placeholder(String, String?)
     }
 
@@ -105,8 +109,8 @@ struct CrossMediaBar: View {
             XMBItem(title: "Search", symbol: "magnifyingglass", action: .search),
             XMBItem(title: "Songs", symbol: "music.note.list", action: .liked("Songs")),
             XMBItem(title: "Radio", symbol: "dot.radiowaves.left.and.right", action: .radio),
-            XMBItem(title: "Albums", symbol: "square.stack", action: .placeholder("Albums", nil)),
-            XMBItem(title: "Artists", symbol: "music.mic", action: .placeholder("Artists", nil)),
+            XMBItem(title: "Albums", symbol: "square.stack", action: .albums),
+            XMBItem(title: "Artists", symbol: "music.mic", action: .artists),
         ])
 
         var libraryItems = [
@@ -168,7 +172,7 @@ struct CrossMediaBar: View {
                 XMBItem(title: "Appearance", symbol: "circle.lefthalf.filled",
                         action: .appearance),
                 XMBItem(title: "Playback", symbol: "play.circle",
-                        action: .placeholder("Playback", "Equaliser and crossfade arrive next.")),
+                        action: .playback),
                 XMBItem(title: "Sounds",
                         subtitle: soundsOn ? "On" : "Off",
                         symbol: "speaker.wave.2",
@@ -182,6 +186,18 @@ struct CrossMediaBar: View {
     private var current: XMBColumn {
         let all = columns
         return all[min(column, all.count - 1)]
+    }
+
+    /// Tracks the app already knows, for the Albums and Artists pages.
+    private var knownTracks: [Track] {
+        var seen = Set<String>()
+        var result: [Track] = []
+        for track in library.favourites + history.items {
+            if seen.insert(track.id).inserted {
+                result.append(track)
+            }
+        }
+        return result
     }
 
     // MARK: - Cross
@@ -274,6 +290,24 @@ struct CrossMediaBar: View {
         case .playlist(let id):
             PlaylistPage(playlistID: id, layout: layout, onBack: pop) { track, queue in
                 player.play(track, queue: queue)
+                Sounds.shared.play(.confirm)
+                routes.append(.nowPlaying)
+            }
+        case .albums:
+            GroupedTracksPage(mode: .albums, tracks: knownTracks,
+                              layout: layout, onBack: pop) { name, tracks in
+                routes.append(.tracks(name, tracks))
+            }
+        case .artists:
+            GroupedTracksPage(mode: .artists, tracks: knownTracks,
+                              layout: layout, onBack: pop) { name, tracks in
+                routes.append(.tracks(name, tracks))
+            }
+        case .playback:
+            PlaybackPage(layout: layout, onBack: pop)
+        case .tracks(let title, let tracks):
+            TrackListPage(title: title, tracks: tracks, layout: layout, onBack: pop) { track in
+                player.play(track, queue: tracks)
                 Sounds.shared.play(.confirm)
                 routes.append(.nowPlaying)
             }
@@ -390,6 +424,14 @@ struct CrossMediaBar: View {
             routes.append(.playlists)
         case .playlist(let id):
             routes.append(.playlist(id))
+        case .albums:
+            routes.append(.albums)
+        case .artists:
+            routes.append(.artists)
+        case .playback:
+            routes.append(.playback)
+        case .tracks(let title, let tracks):
+            routes.append(.tracks(title, tracks))
         case .placeholder(let title, let message):
             routes.append(.placeholder(title, message))
         }

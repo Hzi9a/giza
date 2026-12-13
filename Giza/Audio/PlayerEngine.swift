@@ -16,6 +16,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     @Published var message: String?
     /// Hue of the playing cover, used to tint the wave and the player chrome.
     @Published private(set) var coverHue: Double?
+    @Published private(set) var sleepRemaining: TimeInterval?
 
     private let player = AVPlayer()
     private var ticker: Any?
@@ -28,6 +29,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     private var statusObservation: NSKeyValueObservation?
     private var cacheAttempted = false
     private var playToken = 0
+    private var sleepDeadline: Date?
 
     override init() {
         super.init()
@@ -165,6 +167,17 @@ final class PlayerEngine: NSObject, ObservableObject {
         player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
         elapsed = clamped
         updateNowPlaying()
+    }
+
+    func setSleepTimer(minutes: Int?) {
+        guard let minutes else {
+            sleepDeadline = nil
+            sleepRemaining = nil
+            return
+        }
+        let deadline = Date().addingTimeInterval(Double(minutes) * 60)
+        sleepDeadline = deadline
+        sleepRemaining = deadline.timeIntervalSinceNow
     }
 
     /// Replace the queue with YouTube Music's radio for the playing track.
@@ -331,6 +344,17 @@ final class PlayerEngine: NSObject, ObservableObject {
             let total = item.duration.seconds
             if total.isFinite && total > 0 {
                 duration = total
+            }
+        }
+        if let deadline = sleepDeadline {
+            let remaining = deadline.timeIntervalSinceNow
+            if remaining <= 0 {
+                pause()
+                sleepDeadline = nil
+                sleepRemaining = nil
+                message = "Sleep timer ended"
+            } else {
+                sleepRemaining = remaining
             }
         }
     }

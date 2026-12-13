@@ -14,6 +14,10 @@ struct XMBItem: Identifiable, Equatable {
         case history
         case playlists
         case playlist(UUID)
+        case albums
+        case artists
+        case playback
+        case tracks(String, [Track])
         case placeholder(String, String?)
     }
 

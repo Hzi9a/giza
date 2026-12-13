@@ -39,6 +39,7 @@ struct TrackListPage: View {
                 Spacer(minLength: 0)
             }
             .padding(layout.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())
     }

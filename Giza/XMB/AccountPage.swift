@@ -63,6 +63,7 @@ struct AccountPage: View {
                 Spacer(minLength: 0)
             }
             .padding(layout.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())
         .sheet(isPresented: $showLogin) {
@@ -146,6 +147,7 @@ struct AccountLikedPage: View {
                 Spacer(minLength: 0)
             }
             .padding(layout.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())
         .task { await load() }

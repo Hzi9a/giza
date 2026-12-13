@@ -57,6 +57,7 @@ struct PlaylistsPage: View {
                 Spacer(minLength: 0)
             }
             .padding(layout.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())
     }
@@ -103,6 +104,7 @@ struct PlaylistPage: View {
                 Spacer(minLength: 0)
             }
             .padding(layout.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())
     }

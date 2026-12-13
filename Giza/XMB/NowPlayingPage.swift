@@ -90,6 +90,7 @@ struct NowPlayingPage: View {
             await MainActor.run { lyrics = found }
         }
         .contentShape(Rectangle())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Idle (PS3 player: cover bottom-left, shiny text)

@@ -50,6 +50,10 @@ struct PlaylistsPage: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .onLongPressGesture(minimumDuration: 0.5) {
+                                    pendingDelete = playlist
+                                    Sounds.shared.play(.tick)
+                                }
                             }
                         }
                     }
@@ -61,6 +65,16 @@ struct PlaylistsPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())
+        .alert(item: $pendingDelete) { playlist in
+            Alert(
+                title: Text("Delete playlist?"),
+                message: Text(playlist.name),
+                primaryButton: .destructive(Text("Delete")) {
+                    playlists.delete(playlist.id)
+                },
+                secondaryButton: .cancel()
+            )
+        }
     }
 }
 
@@ -96,6 +110,10 @@ struct PlaylistPage: View {
                                 ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { pair in
                                     TrackRow(track: pair.element, rowHeight: layout.rowHeight)
                                         .onTapGesture { onPlay(pair.element, playlist.tracks) }
+                                        .onLongPressGesture(minimumDuration: 0.5) {
+                                            playlists.remove(pair.element, from: playlistID)
+                                            Sounds.shared.play(.back)
+                                        }
                                 }
                             }
                         }

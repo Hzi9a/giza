@@ -11,6 +11,9 @@ final class MediaStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private var session: URLSession!
     private var jobs: [Int: Job] = [:]
+    private var pending: [Track] = []
+    private var active = 0
+    private let maxConcurrent = 2
 
     private struct Job {
         let track: Track
@@ -98,14 +101,28 @@ final class MediaStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     func download(_ track: Track) {
-        guard !isDownloaded(track.id), progress[track.id] == nil else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                _ = try await self.file(for: track, permanent: true)
-            } catch {
+        downloadAll([track])
+    }
+
+    func downloadAll(_ tracks: [Track]) {
+        for track in tracks where !isDownloaded(track.id)
+            && progress[track.id] == nil
+            && !pending.contains(where: { $0.id == track.id }) {
+            pending.append(track)
+        }
+        pump()
+    }
+
+    private func pump() {
+        while active < maxConcurrent, !pending.isEmpty {
+            let track = pending.removeFirst()
+            active += 1
+            Task { [weak self] in
+                guard let self else { return }
+                _ = try? await self.file(for: track, permanent: true)
                 DispatchQueue.main.async {
-                    self.progress[track.id] = nil
+                    self.active -= 1
+                    self.pump()
                 }
             }
         }

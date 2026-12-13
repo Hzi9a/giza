@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PlaylistsPage: View {
     let layout: XMBLayout
@@ -30,9 +31,7 @@ struct PlaylistsPage: View {
                                     Sounds.shared.play(.confirm)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        Image(systemName: "music.note.list")
-                                            .font(.system(size: 13, weight: .light))
-                                            .frame(width: 20)
+                                        cover(playlist, size: 40)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(playlist.name)
                                                 .font(.system(size: 15, weight: .regular))
@@ -76,6 +75,26 @@ struct PlaylistsPage: View {
             )
         }
     }
+
+    @ViewBuilder
+    private func cover(_ playlist: Playlist, size: CGFloat) -> some View {
+        if let data = playlist.coverData, let image = UIImage(data: data) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
+        } else {
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
+                    .fill(.white.opacity(0.07))
+                Image(systemName: "music.note.list")
+                    .font(.system(size: size * 0.4, weight: .light))
+                    .foregroundColor(.white.opacity(0.5))
+            }
+            .frame(width: size, height: size)
+        }
+    }
 }
 
 struct PlaylistPage: View {
@@ -85,19 +104,33 @@ struct PlaylistPage: View {
     let onPlay: (Track, [Track]) -> Void
 
     @ObservedObject private var playlists = Playlists.shared
+    @ObservedObject private var media = MediaStore.shared
+
+    @State private var editing = false
+    @State private var showRename = false
+    @State private var showPicker = false
+    @State private var draft = ""
 
     private var playlist: Playlist? {
         playlists.playlist(id: playlistID)
+    }
+
+    private var downloadedCount: Int {
+        playlist?.tracks.filter { media.isDownloaded($0.id) }.count ?? 0
+    }
+
+    private var downloadingCount: Int {
+        playlist?.tracks.filter { media.progress[$0.id] != nil }.count ?? 0
     }
 
     var body: some View {
         ZStack {
             WaveView(tint: 0.60)
 
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 BackButton(action: onBack)
-                Text(playlist?.name ?? "Playlist")
-                    .ps3Ink(26)
+
+                header
 
                 if let playlist {
                     if playlist.tracks.isEmpty {
@@ -105,18 +138,7 @@ struct PlaylistPage: View {
                             .font(.system(size: 12))
                             .foregroundColor(Palette.dim)
                     } else {
-                        ScrollView {
-                            LazyVStack(spacing: 0) {
-                                ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { pair in
-                                    TrackRow(track: pair.element, rowHeight: layout.rowHeight)
-                                        .onTapGesture { onPlay(pair.element, playlist.tracks) }
-                                        .onLongPressGesture(minimumDuration: 0.5) {
-                                            playlists.remove(pair.element, from: playlistID)
-                                            Sounds.shared.play(.back)
-                                        }
-                                }
-                            }
-                        }
+                        trackList(playlist)
                     }
                 }
 
@@ -124,8 +146,181 @@ struct PlaylistPage: View {
             }
             .padding(layout.margin)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            if showRename {
+                XMBKeyboard(
+                    text: $draft,
+                    layout: layout,
+                    onSubmit: {
+                        playlists.rename(playlistID, to: draft)
+                        showRename = false
+                    },
+                    onClose: { showRename = false }
+                )
+            }
+        }
+        .sheet(isPresented: $showPicker) {
+            ImagePicker { image in
+                playlists.setCover(playlistID, data: ImageTools.coverData(image))
+                showPicker = false
+            }
         }
         .contentShape(Rectangle())
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                coverButton
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(playlist?.name ?? "Playlist")
+                        .ps3Ink(22)
+                        .lineLimit(1)
+                    Text("\(playlist?.tracks.count ?? 0) tracks · \(downloadedCount) downloaded")
+                        .font(.system(size: 10))
+                        .foregroundColor(Palette.dim)
+                }
+
+                Spacer(minLength: 8)
+
+                Button {
+                    editing.toggle()
+                    Sounds.shared.play(.tick)
+                } label: {
+                    Image(systemName: editing ? "checkmark" : "pencil")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 34, height: 30)
+                        .background(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(.white.opacity(0.07))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 8) {
+                actionChip("Download all", "arrow.down.circle") {
+                    guard let playlist else { return }
+                    media.downloadAll(playlist.tracks)
+                    Sounds.shared.play(.confirm)
+                }
+                actionChip("Rename", "textformat") {
+                    draft = playlist?.name ?? ""
+                    showRename = true
+                }
+                actionChip("Cover", "photo") {
+                    showPicker = true
+                }
+                Spacer(minLength: 0)
+            }
+
+            if downloadingCount > 0 {
+                Text("Downloading \(downloadingCount)…")
+                    .font(.system(size: 10))
+                    .foregroundColor(Palette.dim)
+            }
+        }
+    }
+
+    private var coverButton: some View {
+        Group {
+            if let data = playlist?.coverData, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            Color(hue: 0.60, saturation: 0.45, brightness: 0.4),
+                            Color(hue: 0.72, saturation: 0.55, brightness: 0.15),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 22, weight: .light))
+                        .foregroundColor(.white.opacity(0.4))
+                }
+            }
+        }
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(.white.opacity(0.18), lineWidth: 0.7)
+        )
+        .onTapGesture { showPicker = true }
+    }
+
+    private func trackList(_ playlist: Playlist) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { pair in
+                    HStack(spacing: 8) {
+                        TrackRow(track: pair.element, rowHeight: layout.rowHeight)
+                            .onTapGesture {
+                                if !editing {
+                                    onPlay(pair.element, playlist.tracks)
+                                }
+                            }
+                            .onLongPressGesture(minimumDuration: 0.5) {
+                                playlists.remove(pair.element, from: playlistID)
+                                Sounds.shared.play(.back)
+                            }
+
+                        if editing {
+                            editButton("chevron.up") {
+                                playlists.moveTrack(playlistID, from: pair.offset, to: pair.offset - 1)
+                            }
+                            editButton("chevron.down") {
+                                playlists.moveTrack(playlistID, from: pair.offset, to: pair.offset + 1)
+                            }
+                            editButton("trash") {
+                                playlists.remove(pair.element, from: playlistID)
+                                Sounds.shared.play(.back)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func actionChip(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .medium))
+                Text(title)
+                    .font(.system(size: 11, weight: .light))
+            }
+            .foregroundColor(.white.opacity(0.75))
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(.white.opacity(0.06))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .stroke(.white.opacity(0.12), lineWidth: 0.6)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func editButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.white.opacity(0.6))
+                .frame(width: 28, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

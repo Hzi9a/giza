@@ -5,6 +5,7 @@ struct Playlist: Identifiable, Codable, Equatable {
     var id = UUID()
     var name: String
     var tracks: [Track] = []
+    var coverData: Data? = nil
 }
 
 /// Local playlists, stored as one JSON file.
@@ -46,6 +47,28 @@ final class Playlists: ObservableObject {
     func remove(_ track: Track, from playlistID: UUID) {
         guard let index = items.firstIndex(where: { $0.id == playlistID }) else { return }
         items[index].tracks.removeAll { $0.id == track.id }
+        save()
+    }
+
+    func rename(_ playlistID: UUID, to name: String) {
+        guard let index = items.firstIndex(where: { $0.id == playlistID }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        items[index].name = trimmed.isEmpty ? items[index].name : trimmed
+        save()
+    }
+
+    func setCover(_ playlistID: UUID, data: Data?) {
+        guard let index = items.firstIndex(where: { $0.id == playlistID }) else { return }
+        items[index].coverData = data
+        save()
+    }
+
+    func moveTrack(_ playlistID: UUID, from: Int, to: Int) {
+        guard let index = items.firstIndex(where: { $0.id == playlistID }),
+              items[index].tracks.indices.contains(from) else { return }
+        let track = items[index].tracks.remove(at: from)
+        let clamped = max(0, min(to, items[index].tracks.count))
+        items[index].tracks.insert(track, at: clamped)
         save()
     }
 

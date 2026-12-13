@@ -6,8 +6,10 @@ final class History: ObservableObject {
     static let shared = History()
 
     @Published private(set) var items: [Track] = []
+    @Published private(set) var plays: [String: Int] = [:]
 
     private let url: URL
+    private let countsKey = "giza.playCounts"
 
     private init() {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory,
@@ -20,6 +22,7 @@ final class History: ObservableObject {
            let tracks = try? JSONDecoder().decode([Track].self, from: data) {
             items = tracks
         }
+        plays = UserDefaults.standard.dictionary(forKey: countsKey) as? [String: Int] ?? [:]
     }
 
     func record(_ track: Track) {
@@ -28,6 +31,8 @@ final class History: ObservableObject {
         if items.count > 50 {
             items = Array(items.prefix(50))
         }
+        plays[track.id, default: 0] += 1
+        UserDefaults.standard.set(plays, forKey: countsKey)
         save()
     }
 

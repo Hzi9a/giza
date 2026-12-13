@@ -175,10 +175,14 @@ struct HomePage: View {
         let favourites = library.favourites
         let recent = history.items
 
-        let local = Recommendations.forYou(favourites: favourites, history: recent)
+        let local = Recommendations.forYou(favourites: favourites,
+                                           history: recent,
+                                           plays: history.plays)
         await MainActor.run { forYou = local }
 
-        if let artist = Recommendations.favouriteArtist(favourites: favourites, history: recent),
+        if let artist = Recommendations.favouriteArtist(favourites: favourites,
+                                                        history: recent,
+                                                        plays: history.plays),
            let seed = (favourites + recent).first(where: { $0.artist == artist }) {
             await MainActor.run { seedTitle = artist }
             if let tracks = try? await InnerTube.shared.radio(for: seed.id) {

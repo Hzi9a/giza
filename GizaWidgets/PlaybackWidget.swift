@@ -29,6 +29,29 @@ struct PlaybackLiveActivity: Widget {
             .padding(14)
             .activityBackgroundTint(Color.black.opacity(0.55))
             .activitySystemActionForegroundColor(Color.white)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Image(systemName: "music.note")
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(context.state.title)
+                            .font(.caption)
+                            .lineLimit(1)
+                        Text(context.state.artist)
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            } compactLeading: {
+                Image(systemName: "music.note")
+            } compactTrailing: {
+                Image(systemName: context.state.isPlaying ? "pause.fill" : "play.fill")
+            } minimal: {
+                Image(systemName: "music.note")
+            }
         }
     }
 }

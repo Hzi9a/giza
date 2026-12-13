@@ -1,6 +1,8 @@
 # Giza — Limusic for jailbroken iPhone, in a PS3/PSP XMB skin
 
-Status: plan. Nothing built yet.
+Status: shipped and playable (v0.16.0). The XMB shell, streaming, library, downloads,
+lyrics, account, scrobbling, search filters, Home recommendations, Live Activity and the
+PS3 player behaviours are in. What remains is listed at the end of this file.
 
 ## Goal
 
@@ -158,3 +160,18 @@ widget, karaoke.
 - Tick/confirm sounds: synthesised in-house (planned) or silent-by-default with a toggle later.
 - Downloads as real offline files vs cache-only.
 - Six columns: the names above, or leaner (`Music`, `Library`, `Together`, `Settings`).
+
+## Remaining after v0.16.0
+
+Deliberately left out or blocked, with reasons:
+
+| Item | Why it is not in |
+| --- | --- |
+| Listen Together | Omitted at the owner's request. |
+| Play Anywhere (desktop pairing) | Needs the Limusic desktop protocol; not worth reverse-engineering. |
+| Equaliser, crossfade, loudness normalisation, tempo/pitch | Would replace the working AVPlayer pipeline with AVAudioEngine + an audio tap. High regression risk for little daily value; revisit only if playback is already stable on hardware for a while. |
+| Karaoke (UVR vocal removal) | Needs an ONNX/CoreML model download and inference on an A11; a project of its own. |
+| Podcasts / live radio / uploads | Content types that need extra browse endpoints and their own queue semantics. |
+| Last.fm | OAuth with per-user API credentials; ListenBrainz already covers scrobbling with a token. |
+| Home-screen widget | Needs an App Group to share playback state with the extension; Live Activity already covers the lock screen. |
+| Translations | Single-user app; strings are English only. |

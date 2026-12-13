@@ -13,12 +13,13 @@ enum InnerTubeError: LocalizedError {
 }
 
 struct StreamSource {
-    let url: URL
+    let direct: URL?
+    let hls: URL?
     let contentLength: Int?
 }
 
-/// InnerTube client: YouTube Music search/radio with the web identity, audio with
-/// the iOS identity. Signed-in requests carry the SAPISIDHASH header and cookies.
+/// InnerTube client: search/radio with the YouTube Music web identity, audio with
+/// the visionOS identity (the only one that hands out full-range URLs right now).
 final class InnerTube {
     static let shared = InnerTube()
 
@@ -28,6 +29,24 @@ final class InnerTube {
     private let remixClient: [String: Any] = [
         "clientName": "WEB_REMIX",
         "clientVersion": "1.20250101.00.00",
+        "hl": "en",
+        "gl": "US",
+    ]
+
+    private let webClient: [String: Any] = [
+        "clientName": "WEB",
+        "clientVersion": "2.20250101.00.00",
+        "hl": "en",
+        "gl": "US",
+    ]
+
+    private let visionosClient: [String: Any] = [
+        "clientName": "VISIONOS",
+        "clientVersion": "1.02",
+        "deviceMake": "Apple",
+        "deviceModel": "RealityDevice17,1",
+        "osName": "visionOS",
+        "osVersion": "26.5.23O471",
         "hl": "en",
         "gl": "US",
     ]
@@ -45,7 +64,11 @@ final class InnerTube {
 
     private let browserUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+    private let visionosUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) "
+        + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
     private let iosUA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X)"
+
+    private var cachedVisitor: String?
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -83,43 +106,80 @@ final class InnerTube {
     }
 
     func stream(for videoID: String) async throws -> StreamSource {
-        let json = try await post("player", body: [
-            "context": ["client": iosClient],
-            "videoId": videoID,
-        ], userAgent: iosUA)
+        let visitor = await visitorData()
+        var client = visionosClient
+        if let visitor { client["visitorData"] = visitor }
 
+        let headers: [String: String] = [
+            "X-Goog-Visitor-Id": visitor ?? "",
+            "X-Youtube-Client-Name": "101",
+            "X-Youtube-Client-Version": "1.02",
+            "Origin": "https://www.youtube.com",
+            "Referer": "https://www.youtube.com/",
+        ]
+
+        do {
+            let json = try await post("player", body: [
+                "context": ["client": client],
+                "videoId": videoID,
+            ], userAgent: visionosUA, extraHeaders: headers)
+            return try parseStream(json)
+        } catch {
+            let json = try await post("player", body: [
+                "context": ["client": iosClient],
+                "videoId": videoID,
+            ], userAgent: iosUA)
+            return try parseStream(json)
+        }
+    }
+
+    private func parseStream(_ json: Any) throws -> StreamSource {
         guard let root = json as? [String: Any] else {
             throw InnerTubeError.noStream("Bad player response")
         }
 
         if let status = root["playabilityStatus"] as? [String: Any],
            let state = status["status"] as? String, state != "OK" {
-            let reason = status["reason"] as? String ?? state
-            throw InnerTubeError.noStream(reason)
+            throw InnerTubeError.noStream(status["reason"] as? String ?? state)
         }
 
-        guard let streaming = root["streamingData"] as? [String: Any],
-              let formats = streaming["adaptiveFormats"] as? [[String: Any]] else {
-            throw InnerTubeError.noStream("No formats")
+        guard let streaming = root["streamingData"] as? [String: Any] else {
+            throw InnerTubeError.noStream("No streaming data")
         }
 
+        let hls = (streaming["hlsManifestUrl"] as? String).flatMap { URL(string: $0) }
+        let formats = streaming["adaptiveFormats"] as? [[String: Any]] ?? []
         let audio = formats.filter {
             ($0["mimeType"] as? String)?.contains("audio/mp4") == true
         }
-        guard let best = audio.max(by: { ($0["bitrate"] as? Int ?? 0) < ($1["bitrate"] as? Int ?? 0) }),
-              let raw = best["url"] as? String,
-              let url = URL(string: raw) else {
+        let best = audio.max { ($0["bitrate"] as? Int ?? 0) < ($1["bitrate"] as? Int ?? 0) }
+
+        let direct = (best?["url"] as? String).flatMap { URL(string: $0) }
+        guard direct != nil || hls != nil else {
             throw InnerTubeError.noStream("No AAC audio")
         }
 
         var length: Int?
-        if let number = best["contentLength"] as? Int {
+        if let number = best?["contentLength"] as? Int {
             length = number
-        } else if let text = best["contentLength"] as? String {
+        } else if let text = best?["contentLength"] as? String {
             length = Int(text)
         }
 
-        return StreamSource(url: url, contentLength: length)
+        return StreamSource(direct: direct, hls: hls, contentLength: length)
+    }
+
+    // MARK: - Visitor
+
+    private func visitorData() async -> String? {
+        if let stored = AccountManager.shared.visitorData, !stored.isEmpty { return stored }
+        if let cached = cachedVisitor { return cached }
+        _ = try? await post("guide", body: ["context": ["client": webClient]])
+        if let stored = AccountManager.shared.visitorData {
+            cachedVisitor = stored
+            return stored
+        }
+        return nil
     }
 
     // MARK: - Transport
@@ -135,7 +195,8 @@ final class InnerTube {
     private func post(_ endpoint: String,
                       body: [String: Any],
                       userAgent: String? = nil,
-                      authorized: Bool = false) async throws -> Any {
+                      authorized: Bool = false,
+                      extraHeaders: [String: String] = [:]) async throws -> Any {
         guard let url = URL(string: "https://www.youtube.com/youtubei/v1/\(endpoint)?key=\(key)&prettyPrint=false") else {
             throw InnerTubeError.badResponse(0)
         }
@@ -145,6 +206,10 @@ final class InnerTube {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent ?? browserUA, forHTTPHeaderField: "User-Agent")
         request.setValue("en", forHTTPHeaderField: "Accept-Language")
+
+        for (name, value) in extraHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
 
         if authorized, let account = AccountManager.shared.authHeaders {
             for (name, value) in account {

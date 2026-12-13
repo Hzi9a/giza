@@ -16,6 +16,12 @@ struct NowPlayingPage: View {
         ZStack {
             WaveView(tint: hue)
 
+            VisualizerView(hue: hue, active: player.isPlaying)
+                .frame(height: layout.isLandscape ? 70 : 110)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, layout.isLandscape ? 4 : 10)
+                .opacity(0.75)
+
             if let track = player.current {
                 Group {
                     if layout.isLandscape {

@@ -6,7 +6,7 @@ struct SearchPage: View {
     let onBack: () -> Void
     let onOpen: (Track) -> Void
 
-    @FocusState private var focused: Bool
+    @State private var showKeyboard = false
 
     var body: some View {
         ZStack {
@@ -15,58 +15,67 @@ struct SearchPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 BackButton(action: onBack)
 
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13))
-                        .foregroundColor(.white.opacity(0.45))
+                Button {
+                    showKeyboard = true
+                    Sounds.shared.play(.confirm)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.45))
 
-                    TextField("Search YouTube Music", text: $search.query)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 15, weight: .light))
-                        .foregroundColor(.white)
-                        .accentColor(.white)
-                        .focused($focused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .onChange(of: search.query) { _ in search.schedule() }
-                        .onSubmit { search.submit() }
+                        Text(search.query.isEmpty ? "Search YouTube Music" : search.query)
+                            .font(.system(size: 15, weight: .light))
+                            .foregroundColor(search.query.isEmpty ? .white.opacity(0.35) : .white)
+                            .lineLimit(1)
 
-                    if !search.query.isEmpty {
-                        Button {
-                            search.query = ""
-                            search.schedule()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 13))
-                                .foregroundColor(.white.opacity(0.35))
+                        Spacer(minLength: 8)
+
+                        if !search.query.isEmpty {
+                            Button {
+                                search.query = ""
+                                search.schedule()
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.white.opacity(0.35))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 10)
+                    .frame(height: 38)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(.white.opacity(0.07))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .stroke(.white.opacity(0.12), lineWidth: 0.6)
+                    )
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 38)
-                .background(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(.white.opacity(0.07))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .stroke(.white.opacity(0.12), lineWidth: 0.6)
-                )
+                .buttonStyle(.plain)
 
                 results
 
                 Spacer(minLength: 0)
             }
             .padding(layout.margin)
-        }
-        .contentShape(Rectangle())
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                focused = true
+
+            if showKeyboard {
+                XMBKeyboard(text: $search.query,
+                            layout: layout,
+                            onSubmit: {
+                                showKeyboard = false
+                                search.submit()
+                            },
+                            onClose: { showKeyboard = false })
+                    .transition(.opacity)
             }
         }
+        .contentShape(Rectangle())
+        .onChange(of: search.query) { _ in search.schedule() }
+        .animation(.easeOut(duration: 0.18), value: showKeyboard)
     }
 
     @ViewBuilder

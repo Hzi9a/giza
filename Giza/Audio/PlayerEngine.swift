@@ -23,6 +23,12 @@ final class PlayerEngine: NSObject, ObservableObject {
     private var artworkTrackID: String?
     private var extending = false
 
+    private var candidates: [URL] = []
+    private var candidateIndex = 0
+    private var statusObservation: NSKeyValueObservation?
+    private var cacheAttempted = false
+    private var playToken = 0
+
     override init() {
         super.init()
         configure()
@@ -201,18 +207,102 @@ final class PlayerEngine: NSObject, ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
+                let source = try await InnerTube.shared.stream(for: track.id)
+                var urls: [URL] = []
+                if let direct = source.direct { urls.append(direct) }
+                if let hls = source.hls { urls.append(hls) }
+                guard !urls.isEmpty else {
+                    throw InnerTubeError.noStream("No audio URL")
+                }
+                DispatchQueue.main.async { self.play(urls: urls) }
+            } catch {
+                DispatchQueue.main.async { self.fallbackToCache(error: error) }
+            }
+        }
+    }
+
+    private func play(urls: [URL]) {
+        candidates = urls
+        candidateIndex = 0
+        cacheAttempted = false
+        playCandidate()
+    }
+
+    private func playCandidate() {
+        guard candidates.indices.contains(candidateIndex) else {
+            fallbackToCache(error: nil)
+            return
+        }
+
+        let item = AVPlayerItem(url: candidates[candidateIndex])
+        statusObservation = item.observe(\.status, options: [.new, .initial]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            DispatchQueue.main.async { self?.nextCandidate(error: item.error) }
+        }
+
+        player.replaceCurrentItem(with: item)
+        player.play()
+        isPlaying = true
+        loading = false
+        message = nil
+        updateNowPlaying()
+        prefetchNext()
+        armWatchdog()
+    }
+
+    /// If the item never becomes playable (stalled or silently rejected), move on.
+    private func armWatchdog() {
+        playToken += 1
+        let token = playToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in
+            guard let self, self.playToken == token else { return }
+            if self.player.currentItem?.status != .readyToPlay {
+                self.nextCandidate(error: nil)
+            }
+        }
+    }
+
+    private func nextCandidate(error: Error?) {
+        playToken += 1
+        statusObservation = nil
+        candidateIndex += 1
+        if candidateIndex < candidates.count {
+            playCandidate()
+        } else {
+            fallbackToCache(error: error)
+        }
+    }
+
+    private func fallbackToCache(error: Error?) {
+        guard !cacheAttempted, let track = current else {
+            loading = false
+            isPlaying = false
+            message = error.map { "Could not play: \($0.localizedDescription)" }
+                ?? "Could not play this track"
+            return
+        }
+        cacheAttempted = true
+        message = "Buffering…"
+        Task { [weak self] in
+            guard let self else { return }
+            do {
                 let url = try await MediaStore.shared.file(for: track, permanent: false)
-                DispatchQueue.main.async { self.start(url: url) }
+                DispatchQueue.main.async { self.startLocal(url: url) }
             } catch {
                 DispatchQueue.main.async {
                     self.loading = false
+                    self.isPlaying = false
                     self.message = "Could not play: \(error.localizedDescription)"
                 }
             }
         }
     }
 
-    private func start(url: URL) {
+    private func startLocal(url: URL) {
+        candidates = []
+        candidateIndex = 0
+        statusObservation = nil
+        message = nil
         let item = AVPlayerItem(url: url)
         player.replaceCurrentItem(with: item)
         player.play()

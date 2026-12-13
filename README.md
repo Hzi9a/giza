@@ -2,8 +2,10 @@
 
 A PS3/PSP XMB recreation that plays YouTube Music — a Limusic for jailbroken iPhone.
 
-M1 today: search, playback, radio, queue, favourites, lock-screen controls, and the cross
-in both portrait and landscape. See [PLAN.md](PLAN.md) for the rest.
+Search, radio, queue and favourites work signed out. Signing in unlocks Liked on YouTube.
+Audio is fetched to disk (googlevideo only answers closed byte ranges) and played locally,
+so playback, downloads and offline listening share one path. Everything works in portrait
+and landscape.
 
 ## Install (iPhone 8 Plus, iOS 16, palera1n rootless)
 
@@ -17,9 +19,11 @@ Grab the latest release:
 - Swipe left/right: category
 - Swipe up/down: items (past the end closes the list)
 - Tap: open
-- Hold: options pullout
+- Hold: options pullout (download, remove download)
 - Swipe right: back out of a page
-- Search streams from YouTube Music; audio plays with the screen locked.
+
+Player: big prev / play / next, with queue, radio, download and favourite beneath.
+The queue opens as a bottom drawer over the player.
 
 ## Build
 
@@ -32,6 +36,12 @@ open Giza.xcodeproj
 ```
 
 CI does the same on a `macos-15` runner and produces the IPA and both debs.
+
+## Notes
+
+- This uses YouTube's private API, is not affiliated with YouTube, and can break at any time.
+- Downloads are copies for personal offline use; you are responsible for what you keep.
+- Like Limusic, it strips ads by never requesting them.
 
 ## License
 

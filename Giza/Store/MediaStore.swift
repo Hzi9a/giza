@@ -69,17 +69,22 @@ final class MediaStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
 
         let source = try await InnerTube.shared.stream(for: track.id)
-        guard let length = try await totalLength(source), length > 0 else {
-            throw InnerTubeError.noStream("Could not size the stream")
+        guard let direct = source.direct else {
+            throw InnerTubeError.noStream("No direct audio URL")
         }
+        let length = try await totalLength(source)
 
         let folder = permanent ? downloadsFolder : streamsFolder
         let destination = folder.appendingPathComponent(track.id + ".m4a")
 
         DispatchQueue.main.async { self.progress[track.id] = 0 }
 
-        var request = URLRequest(url: source.url)
-        request.setValue("bytes=0-\(length - 1)", forHTTPHeaderField: "Range")
+        var request = URLRequest(url: direct)
+        if let length, length > 0 {
+            request.setValue("bytes=0-\(length - 1)", forHTTPHeaderField: "Range")
+        } else {
+            request.setValue("bytes=0-", forHTTPHeaderField: "Range")
+        }
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
 
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
@@ -117,8 +122,9 @@ final class MediaStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private func totalLength(_ source: StreamSource) async throws -> Int? {
         if let length = source.contentLength, length > 0 { return length }
+        guard let direct = source.direct else { return nil }
 
-        var request = URLRequest(url: source.url)
+        var request = URLRequest(url: direct)
         request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         let (_, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,

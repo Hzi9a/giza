@@ -43,6 +43,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     private var sleepDeadline: Date?
     private var startedAt = Date()
     private var scrobbled = false
+    private var pendingAdvance = false
 
     override init() {
         super.init()
@@ -160,19 +161,49 @@ final class PlayerEngine: NSObject, ObservableObject {
             load(queue[0])
             return
         }
-        guard !extending else { return }
+        if extending {
+            pendingAdvance = true
+            return
+        }
         extending = true
         Task { [weak self] in
             guard let self, let current = self.current else { return }
-            defer { DispatchQueue.main.async { self.extending = false } }
-            guard let more = try? await InnerTube.shared.radio(for: current.id),
-                  !more.isEmpty else { return }
+            let more = (try? await InnerTube.shared.radio(for: current.id)) ?? []
             DispatchQueue.main.async {
+                self.extending = false
+                guard !more.isEmpty else {
+                    self.pendingAdvance = false
+                    return
+                }
                 let seen = Set(self.queue.map { $0.id })
                 self.queue.append(contentsOf: more.filter { !seen.contains($0.id) })
+                self.pendingAdvance = false
                 if self.index + 1 < self.queue.count {
                     self.index += 1
                     self.load(self.queue[self.index])
+                }
+            }
+        }
+    }
+
+    /// Fetch radio before the queue runs dry, so the last transition is instant.
+    private func prewarmQueue() {
+        guard !extending, index + 1 >= queue.count, let current else { return }
+        extending = true
+        Task { [weak self] in
+            guard let self else { return }
+            let more = (try? await InnerTube.shared.radio(for: current.id)) ?? []
+            DispatchQueue.main.async {
+                self.extending = false
+                guard !more.isEmpty else {
+                    self.pendingAdvance = false
+                    return
+                }
+                let seen = Set(self.queue.map { $0.id })
+                self.queue.append(contentsOf: more.filter { !seen.contains($0.id) })
+                if self.pendingAdvance {
+                    self.pendingAdvance = false
+                    self.advance()
                 }
             }
         }
@@ -348,6 +379,12 @@ final class PlayerEngine: NSObject, ObservableObject {
             }
         }
 
+        // Already fetched to disk (prefetch, download or a replay): start instantly.
+        if let local = MediaStore.shared.localFile(for: track.id) {
+            startLocal(url: local)
+            return
+        }
+
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -393,6 +430,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         updateNowPlaying()
         if let current { Scrobbler.shared.nowPlaying(current) }
         prefetchNext()
+        prewarmQueue()
         armWatchdog()
     }
 
@@ -458,6 +496,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         updateNowPlaying()
         if let current { Scrobbler.shared.nowPlaying(current) }
         prefetchNext()
+        prewarmQueue()
     }
 
     private func prefetchNext() {

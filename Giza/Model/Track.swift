@@ -7,6 +7,7 @@ struct Track: Identifiable, Equatable, Codable {
     var album: String?
     var duration: Int?
     var artwork: URL?
+    var localFile: String? = nil
 
     var durationText: String? {
         guard let duration, duration > 0 else { return nil }

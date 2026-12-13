@@ -30,6 +30,8 @@ final class PlayerEngine: NSObject, ObservableObject {
     private var cacheAttempted = false
     private var playToken = 0
     private var sleepDeadline: Date?
+    private var startedAt = Date()
+    private var scrobbled = false
 
     override init() {
         super.init()
@@ -206,6 +208,8 @@ final class PlayerEngine: NSObject, ObservableObject {
 
     private func load(_ track: Track) {
         History.shared.record(track)
+        startedAt = Date()
+        scrobbled = false
         current = track
         elapsed = 0
         duration = Double(track.duration ?? 0)
@@ -217,6 +221,14 @@ final class PlayerEngine: NSObject, ObservableObject {
         artworkTrackID = track.id
         updateNowPlaying()
         fetchArtwork(track)
+
+        if let name = track.localFile {
+            let url = LocalLibrary.shared.fileURL(for: name)
+            if FileManager.default.fileExists(atPath: url.path) {
+                startLocal(url: url)
+                return
+            }
+        }
 
         Task { [weak self] in
             guard let self else { return }
@@ -260,6 +272,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         loading = false
         message = nil
         updateNowPlaying()
+        if let current { Scrobbler.shared.nowPlaying(current) }
         prefetchNext()
         armWatchdog()
     }
@@ -323,6 +336,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         isPlaying = true
         loading = false
         updateNowPlaying()
+        if let current { Scrobbler.shared.nowPlaying(current) }
         prefetchNext()
     }
 
@@ -330,6 +344,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         let next = index + 1
         guard queue.indices.contains(next) else { return }
         let track = queue[next]
+        guard track.localFile == nil else { return }
         Task { _ = try? await MediaStore.shared.file(for: track, permanent: false) }
     }
 
@@ -355,6 +370,15 @@ final class PlayerEngine: NSObject, ObservableObject {
                 message = "Sleep timer ended"
             } else {
                 sleepRemaining = remaining
+            }
+        }
+
+        if !scrobbled, let track = current {
+            let total = duration > 0 ? duration : Double(track.duration ?? 0)
+            let threshold = total > 0 ? min(total / 2, 240) : 240
+            if elapsed >= threshold {
+                Scrobbler.shared.scrobble(track, startedAt: startedAt)
+                scrobbled = true
             }
         }
     }

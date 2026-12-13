@@ -16,6 +16,8 @@ struct CrossMediaBar: View {
         case artists
         case playback
         case tracks(String, [Track])
+        case scrobbling
+        case local
         case placeholder(String, String?)
     }
 
@@ -27,6 +29,7 @@ struct CrossMediaBar: View {
     @ObservedObject private var theme = ThemeStore.shared
     @ObservedObject private var history = History.shared
     @ObservedObject private var playlists = Playlists.shared
+    @ObservedObject private var localLibrary = LocalLibrary.shared
 
     @State private var column = 0
     @State private var row = 0
@@ -136,6 +139,12 @@ struct CrossMediaBar: View {
                     symbol: "music.note.list",
                     action: .playlists)
         )
+        libraryItems.append(
+            XMBItem(title: "Local files",
+                    subtitle: "\(localLibrary.tracks.count) imported",
+                    symbol: "folder",
+                    action: .local)
+        )
 
         var downloadItems: [XMBItem] = media.downloads.map { track in
             XMBItem(title: track.title,
@@ -177,6 +186,10 @@ struct CrossMediaBar: View {
                         subtitle: soundsOn ? "On" : "Off",
                         symbol: "speaker.wave.2",
                         action: .toggleSound),
+                XMBItem(title: "Scrobbling",
+                        subtitle: Scrobbler.shared.isEnabled ? "Connected" : "Off",
+                        symbol: "arrow.up.right.circle",
+                        action: .scrobbling),
                 XMBItem(title: "About", symbol: "info.circle",
                         action: .placeholder("About", "Giza 0.7 — XMB music client. Streams use the visionOS identity, downloads are permanent, lyrics come from LRCLIB.")),
             ]),
@@ -311,6 +324,14 @@ struct CrossMediaBar: View {
                 Sounds.shared.play(.confirm)
                 routes.append(.nowPlaying)
             }
+        case .scrobbling:
+            ScrobblingPage(layout: layout, onBack: pop)
+        case .local:
+            LocalFilesPage(layout: layout, onBack: pop) { track, tracks in
+                player.play(track, queue: tracks)
+                Sounds.shared.play(.confirm)
+                routes.append(.nowPlaying)
+            }
         case .placeholder(let title, let message):
             PlaceholderPage(title: title, message: message, layout: layout, onBack: pop)
         }
@@ -432,6 +453,10 @@ struct CrossMediaBar: View {
             routes.append(.playback)
         case .tracks(let title, let tracks):
             routes.append(.tracks(title, tracks))
+        case .scrobbling:
+            routes.append(.scrobbling)
+        case .local:
+            routes.append(.local)
         case .placeholder(let title, let message):
             routes.append(.placeholder(title, message))
         }

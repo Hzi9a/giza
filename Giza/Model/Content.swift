@@ -18,6 +18,8 @@ struct XMBItem: Identifiable, Equatable {
         case artists
         case playback
         case tracks(String, [Track])
+        case scrobbling
+        case local
         case placeholder(String, String?)
     }
 

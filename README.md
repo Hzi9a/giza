@@ -14,6 +14,14 @@ Grab the latest release:
 - `Giza-rootless.deb` — install with Sileo/Filza, then `uicache -a`
 - `Giza.ipa` — install with any unsigned loader (AppSync Unified, TrollStore where supported)
 
+## Screenshots
+
+Landscape:
+
+| XMB | Now Playing |
+| --- | --- |
+| ![Giza XMB in landscape](docs/screenshots/landscape-xmb.png) | ![Giza Now Playing in landscape](docs/screenshots/landscape-nowplaying.png) |
+
 ## Use
 
 - Swipe left/right: category

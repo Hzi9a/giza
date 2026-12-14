@@ -29,11 +29,13 @@ final class PlayerEngine: NSObject, ObservableObject {
         case off, all, one
     }
 
-    private let player = AVPlayer()
+    private let player = AVQueuePlayer()
     private var ticker: Any?
     private var artworkImage: UIImage?
     private var artworkTrackID: String?
     private var extending = false
+    private var playingItem: AVPlayerItem?
+    private var queuedNext: (item: AVPlayerItem, index: Int, trackID: String)?
 
     private var candidates: [URL] = []
     private var candidateIndex = 0
@@ -140,6 +142,7 @@ final class PlayerEngine: NSObject, ObservableObject {
 
     func advance() {
         guard !queue.isEmpty else { return }
+        clearQueuedNext()
         if sleepAtTrackEnd {
             sleepAtTrackEnd = false
             pause()
@@ -147,8 +150,12 @@ final class PlayerEngine: NSObject, ObservableObject {
             return
         }
         if repeatMode == .one {
-            seek(to: 0)
-            resume()
+            if player.currentItem === playingItem {
+                seek(to: 0)
+                resume()
+            } else {
+                load(queue[index])
+            }
             return
         }
         if index + 1 < queue.count {
@@ -204,6 +211,8 @@ final class PlayerEngine: NSObject, ObservableObject {
                 if self.pendingAdvance {
                     self.pendingAdvance = false
                     self.advance()
+                } else {
+                    self.prefetchNext()
                 }
             }
         }
@@ -264,7 +273,7 @@ final class PlayerEngine: NSObject, ObservableObject {
                 DispatchQueue.main.async {
                     self.candidates = []
                     let item = AVPlayerItem(url: video)
-                    self.player.replaceCurrentItem(with: item)
+                    self.install(item)
                     self.player.play()
                     self.applyRate()
                     self.videoActive = true
@@ -296,6 +305,11 @@ final class PlayerEngine: NSObject, ObservableObject {
 
     func setSleepAtTrackEnd(_ enabled: Bool) {
         sleepAtTrackEnd = enabled
+        if enabled {
+            clearQueuedNext()
+        } else {
+            enqueueNextIfReady()
+        }
     }
 
     func toggleShuffle() {
@@ -304,6 +318,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         let rest = queue.filter { $0.id != current.id }.shuffled()
         queue = [current] + rest
         index = 0
+        prefetchNext()
     }
 
     func cycleRepeat() {
@@ -311,6 +326,11 @@ final class PlayerEngine: NSObject, ObservableObject {
         case .off: repeatMode = .all
         case .all: repeatMode = .one
         case .one: repeatMode = .off
+        }
+        if repeatMode == .one {
+            clearQueuedNext()
+        } else {
+            prefetchNext()
         }
     }
 
@@ -328,6 +348,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         } else {
             queue.insert(track, at: min(index + 1, queue.count))
         }
+        prefetchNext()
     }
 
     /// Replace the queue with YouTube Music's radio for the playing track.
@@ -355,6 +376,8 @@ final class PlayerEngine: NSObject, ObservableObject {
     }
 
     private func load(_ track: Track) {
+        clearQueuedNext()
+        playingItem = nil
         History.shared.record(track)
         startedAt = Date()
         scrobbled = false
@@ -371,16 +394,8 @@ final class PlayerEngine: NSObject, ObservableObject {
         updateNowPlaying()
         fetchArtwork(track)
 
-        if let name = track.localFile {
-            let url = LocalLibrary.shared.fileURL(for: name)
-            if FileManager.default.fileExists(atPath: url.path) {
-                startLocal(url: url)
-                return
-            }
-        }
-
-        // Already fetched to disk (prefetch, download or a replay): start instantly.
-        if let local = MediaStore.shared.localFile(for: track.id) {
+        // Local import or already fetched to disk (prefetch, download or a replay).
+        if let local = localURL(for: track) {
             startLocal(url: local)
             return
         }
@@ -421,7 +436,7 @@ final class PlayerEngine: NSObject, ObservableObject {
             DispatchQueue.main.async { self?.nextCandidate(error: item.error) }
         }
 
-        player.replaceCurrentItem(with: item)
+        install(item)
         player.play()
         applyRate()
         isPlaying = true
@@ -488,7 +503,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         statusObservation = nil
         message = nil
         let item = AVPlayerItem(url: url)
-        player.replaceCurrentItem(with: item)
+        install(item)
         player.play()
         applyRate()
         isPlaying = true
@@ -499,12 +514,73 @@ final class PlayerEngine: NSObject, ObservableObject {
         prewarmQueue()
     }
 
-    private func prefetchNext() {
-        let next = index + 1
-        guard queue.indices.contains(next) else { return }
+    private func localURL(for track: Track) -> URL? {
+        if let name = track.localFile {
+            let url = LocalLibrary.shared.fileURL(for: name)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return MediaStore.shared.localFile(for: track.id)
+    }
+
+    private func install(_ item: AVPlayerItem) {
+        clearQueuedNext()
+        player.removeAllItems()
+        player.insert(item, after: nil)
+        playingItem = item
+    }
+
+    private func clearQueuedNext() {
+        guard let queued = queuedNext else { return }
+        queuedNext = nil
+        if player.currentItem !== queued.item,
+           player.items().contains(where: { $0 === queued.item }) {
+            player.remove(queued.item)
+        }
+    }
+
+    private func upNextIndex() -> Int? {
+        guard !queue.isEmpty else { return nil }
+        if index + 1 < queue.count { return index + 1 }
+        if repeatMode == .all { return 0 }
+        return nil
+    }
+
+    private func enqueueNextIfReady() {
+        guard !videoActive, repeatMode != .one, !sleepAtTrackEnd else {
+            clearQueuedNext()
+            return
+        }
+        guard let next = upNextIndex() else {
+            clearQueuedNext()
+            return
+        }
         let track = queue[next]
-        guard track.localFile == nil else { return }
-        Task { _ = try? await MediaStore.shared.file(for: track, permanent: false) }
+        if let queued = queuedNext,
+           queued.index == next, queued.trackID == track.id,
+           player.items().contains(where: { $0 === queued.item }) {
+            return
+        }
+        clearQueuedNext()
+        guard let url = localURL(for: track), let last = player.items().last else { return }
+        let item = AVPlayerItem(url: url)
+        player.insert(item, after: last)
+        queuedNext = (item, next, track.id)
+    }
+
+    private func prefetchNext() {
+        guard repeatMode != .one, !sleepAtTrackEnd, let next = upNextIndex() else { return }
+        let track = queue[next]
+        enqueueNextIfReady()
+        guard track.localFile == nil, localURL(for: track) == nil else { return }
+        Task { [weak self] in
+            guard (try? await MediaStore.shared.file(for: track, permanent: false)) != nil else { return }
+            DispatchQueue.main.async {
+                guard let self, self.upNextIndex() == next,
+                      self.queue.indices.contains(next),
+                      self.queue[next].id == track.id else { return }
+                self.enqueueNextIfReady()
+            }
+        }
     }
 
     // MARK: - Now Playing
@@ -542,8 +618,48 @@ final class PlayerEngine: NSObject, ObservableObject {
         }
     }
 
-    @objc private func itemEnded() {
-        DispatchQueue.main.async { self.advance() }
+    @objc private func itemEnded(_ notification: Notification) {
+        let ended = notification.object as? AVPlayerItem
+        DispatchQueue.main.async { [weak self] in
+            self?.handleItemEnded(ended)
+        }
+    }
+
+    private func handleItemEnded(_ ended: AVPlayerItem?) {
+        guard let ended, ended === playingItem else { return }
+        if let queued = queuedNext,
+           queue.indices.contains(queued.index),
+           queue[queued.index].id == queued.trackID {
+            queuedNext = nil
+            playingItem = queued.item
+            promote(to: queued.index)
+            return
+        }
+        advance()
+    }
+
+    /// Queue player already moved into the preloaded item; just catch app state up.
+    private func promote(to position: Int) {
+        let track = queue[position]
+        index = position
+        History.shared.record(track)
+        startedAt = Date()
+        scrobbled = false
+        current = track
+        elapsed = 0
+        duration = Double(track.duration ?? 0)
+        isPlaying = true
+        loading = false
+        message = nil
+        coverHue = nil
+        artworkImage = nil
+        videoActive = false
+        artworkTrackID = track.id
+        updateNowPlaying()
+        fetchArtwork(track)
+        Scrobbler.shared.nowPlaying(track)
+        prefetchNext()
+        prewarmQueue()
     }
 
     private func updateNowPlaying() {
